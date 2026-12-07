@@ -2,15 +2,20 @@
 { lib }:
 
 {
+  # Scan plugin specs ("owner/repo" strings) from a config directory.
+  # Supports both layouts accepted by configFiles: plugins/ and lua/plugins/.
   scanUserPlugins = config_path:
     let
-      pluginsDir = config_path + "/lua/plugins";
+      pluginsDirs = lib.filter builtins.pathExists [
+        (config_path + "/plugins")
+        (config_path + "/lua/plugins")
+      ];
     in
-      if !builtins.pathExists pluginsDir then []
+      if pluginsDirs == [] then []
       else let
         luaFiles = lib.filter
           (p: lib.hasSuffix ".lua" (toString p))
-          (lib.filesystem.listFilesRecursive pluginsDir);
+          (lib.concatMap lib.filesystem.listFilesRecursive pluginsDirs);
 
         tokenRe = ''"([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)"'';
 
@@ -35,6 +40,28 @@
           if lib.any (q: q.name == p.name) acc then acc else acc ++ [p]
         ) [] all;
       in lib.sort (a: b: a.name < b.name) dedup;
+
+  # Read lazy.nvim's lazy-lock.json ({ "<repo>": { branch, commit } }) from the
+  # root of a config directory; {} when absent.
+  readLazyLock = config_path:
+    let lockFile = config_path + "/lazy-lock.json"; in
+      if config_path == null || !builtins.pathExists lockFile then {}
+      else builtins.fromJSON (builtins.readFile lockFile);
+
+  # Attach lock entries to user plugin specs as version_info. lazy.nvim keys
+  # the lock by plugin name, which defaults to the repository basename.
+  applyLazyLock = lock: specs:
+    map (spec:
+      let entry = lock.${spec.repo} or null; in
+        if entry != null && entry ? commit then
+          spec // {
+            version_info = {
+              inherit (entry) commit;
+              branch = entry.branch or null;
+            };
+          }
+        else spec
+    ) specs;
 
   # Helper function to scan config files from a directory
   scanConfigFiles = configPath: appName:

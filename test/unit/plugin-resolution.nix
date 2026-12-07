@@ -196,4 +196,43 @@ in {
       (builtins.isAttrs mapping && mapping ? package && mapping ? module)
     ) (builtins.attrValues realMappings))
     true;
+
+  # User plugins pinned by lazy-lock.json: "latest" builds the locked commit
+  test-resolve-user-locked-latest-builds-source = testLib.testEval
+    "resolve-user-locked-latest-builds-source"
+    (resolvePlugin { pluginSource = "latest"; } {
+      name = "folke/tokyonight.nvim";
+      user_plugin = true;
+      version_info = { commit = "1111111111111111111111111111111111111111"; branch = "main"; };
+    }).version
+    "1111111111111111111111111111111111111111";
+
+  # ... "nixpkgs" keeps using nixpkgs when the plugin is packaged there
+  test-resolve-user-locked-nixpkgs-uses-nixpkgs = testLib.testEval
+    "resolve-user-locked-nixpkgs-uses-nixpkgs"
+    (resolvePlugin { pluginSource = "nixpkgs"; } {
+      name = "folke/tokyonight.nvim";
+      user_plugin = true;
+      version_info = { commit = "1111111111111111111111111111111111111111"; branch = "main"; };
+    }).version
+    pkgs.vimPlugins.tokyonight-nvim.version;
+
+  # ... and falls back to the locked commit when nixpkgs lacks the plugin
+  test-resolve-user-locked-nixpkgs-missing-builds-source = testLib.testEval
+    "resolve-user-locked-nixpkgs-missing-builds-source"
+    (resolvePlugin { pluginSource = "nixpkgs"; } {
+      name = "owner/not-in-nixpkgs-plugin";
+      user_plugin = true;
+      version_info = { commit = "1111111111111111111111111111111111111111"; };
+    }).version
+    "1111111111111111111111111111111111111111";
+
+  # Unlocked user plugins keep resolving from nixpkgs
+  test-resolve-user-unlocked-uses-nixpkgs = testLib.testEval
+    "resolve-user-unlocked-uses-nixpkgs"
+    (resolvePlugin { pluginSource = "latest"; } {
+      name = "folke/tokyonight.nvim";
+      user_plugin = true;
+    }).version
+    pkgs.vimPlugins.tokyonight-nvim.version;
 }
