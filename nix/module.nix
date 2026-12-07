@@ -94,9 +94,15 @@ let
   # Calculate system dependencies
   systemPackages = dependenciesLib.systemPackages cfg enabledExtraNames;
 
-  # Scan for user plugins from the default LazyVim config directory
-  userPlugins = if cfg.enable then
-    fileLib.scanUserPlugins "${config.home.homeDirectory}/.config/${cfg.appName}"
+  # Scan user plugins from configFiles, pinned by its lazy-lock.json (if any).
+  # Plugins already provided by LazyVim core or enabled extras keep LazyVim's pin.
+  userPlugins = if cfg.enable && cfg.configFiles != null then
+    let
+      lazyvimNames = map (p: p.name) (corePlugins ++ extrasPlugins);
+      scanned = builtins.filter (p: !(builtins.elem p.name lazyvimNames))
+        (fileLib.scanUserPlugins cfg.configFiles);
+    in
+      fileLib.applyLazyLock (fileLib.readLazyLock cfg.configFiles) scanned
   else [];
 
   # Filter plugins by category: only build core plugins by default

@@ -7,7 +7,7 @@ let
   # The real file scanning library under test
   fileScanning = import ../../nix/lib/file-scanning.nix { inherit lib; };
 
-  inherit (fileScanning) scanUserPlugins scanConfigFiles detectConflicts;
+  inherit (fileScanning) scanUserPlugins scanConfigFiles detectConflicts readLazyLock applyLazyLock;
 
   # Fixture: a config tree containing lua/plugins/ with both a top-level
   # file and a nested subdirectory; one plugin name appears in both files
@@ -42,6 +42,11 @@ let
   # derives attribute names from file paths, which must be context-free -
   # exactly like the user-supplied path the real module receives.
   scannedConfigFiles = scanConfigFiles ../fixtures/config-files "nvim";
+
+  # User plugins from the flat plugins/ layout, pinned by the fixture's lazy-lock.json
+  fixtureLock = readLazyLock ../fixtures/config-files;
+  lockedSpecs = applyLazyLock fixtureLock (scanUserPlugins ../fixtures/config-files);
+  specByName = name: lib.findFirst (s: s.name == name) null lockedSpecs;
 
   # cfg shape consumed by detectConflicts
   noInlineConfig = {
@@ -176,5 +181,31 @@ in {
     (builtins.tryEval (detectConflicts (noInlineConfig // {
       plugins = { colorscheme = { }; };
     }) scannedConfigFiles)).success
+    false;
+
+  # scanUserPlugins: flat plugins/ layout of configFiles is scanned too
+  test-scan-user-plugins-flat-layout = testLib.testEval
+    "scan-user-plugins-flat-layout"
+    (map (s: s.name) lockedSpecs
+      == [ "owner/locked-plugin.nvim" "owner/unlocked-plugin.nvim" ])
+    true;
+
+  # readLazyLock: missing lock file or null path yields {}
+  test-read-lazy-lock-missing = testLib.testEval
+    "read-lazy-lock-missing"
+    (readLazyLock fixtureMissingPluginsDir == { } && readLazyLock null == { })
+    true;
+
+  # applyLazyLock: lock entries are matched by repo name
+  test-apply-lazy-lock-attaches-commit = testLib.testEval
+    "apply-lazy-lock-attaches-commit"
+    ((specByName "owner/locked-plugin.nvim").version_info
+      == { commit = "1111111111111111111111111111111111111111"; branch = "main"; })
+    true;
+
+  # applyLazyLock: plugins without lock entry stay unpinned
+  test-apply-lazy-lock-leaves-unlocked = testLib.testEval
+    "apply-lazy-lock-leaves-unlocked"
+    ((specByName "owner/unlocked-plugin.nvim") ? version_info)
     false;
 }
