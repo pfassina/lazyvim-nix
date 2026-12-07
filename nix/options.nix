@@ -23,6 +23,10 @@ with lib;
       Plugin source strategy:
       - "latest": Use nixpkgs if it has the required version, otherwise build from source
       - "nixpkgs": Prefer nixpkgs versions, fallback to source if unavailable
+
+      User plugins from configFiles that are pinned in configFiles/lazy-lock.json
+      are built from the locked commit under "latest"; under "nixpkgs" the lock
+      is only used when nixpkgs lacks the plugin.
     '';
   };
 
@@ -103,6 +107,8 @@ with lib;
       - config/options.lua - Vim options
       - config/autocmds.lua - Auto commands
       - plugins/*.lua - Plugin configurations
+      - lazy-lock.json - Optional lazy.nvim lock pinning plugins that are not
+        part of LazyVim; update it with `nix run .#update-user-plugins`
 
       Files from this directory will be copied to the appropriate locations
       in ~/.config/nvim/lua/. If you also specify individual config options
