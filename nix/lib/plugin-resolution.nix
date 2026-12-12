@@ -12,7 +12,6 @@ let
     "iamcco/markdown-preview.nvim"
     "nvim-telescope/telescope-fzf-native.nvim"
     "saghen/blink.cmp"
-    "tzachar/cmp-tabnine"
     "yetone/avante.nvim"
   ];
 
@@ -116,7 +115,14 @@ let
   resolvePlugin = cfg: pluginSpec:
     let
       nixName = self.resolvePluginName pluginSpec.name;
-      nixPlugin = pkgs.vimPlugins.${nixName} or null;
+      # A nixpkgs package that does not evaluate under the user's nixpkgs
+      # (removed alias, unfree, broken, unsupported platform) counts as
+      # unavailable. Looking it up can throw too, so all of it is guarded.
+      nixPluginLookup = builtins.tryEval (
+        let p = pkgs.vimPlugins.${nixName} or null;
+        in if p == null then null else builtins.seq p.drvPath p
+      );
+      nixPlugin = if nixPluginLookup.success then nixPluginLookup.value else null;
       versionInfo = pluginSpec.version_info or {};
 
       # Extract version information

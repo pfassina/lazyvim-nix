@@ -98,20 +98,20 @@ let
   # (User LazyVimOptionsDefaults) and before the user's own options.lua.
   # A group with a parent only applies when the parent extra is enabled.
   defaultExtraGroups = [
-    { name = "picker"; options = [
+    { name = "picker"; label = "picker"; options = [
         { extra = "editor.snacks_picker"; value = "snacks"; }
         { extra = "editor.fzf"; value = "fzf"; }
         { extra = "editor.telescope"; value = "telescope"; }
       ]; }
-    { name = "cmp"; options = [
+    { name = "cmp"; label = "completion engine"; options = [
         { extra = "coding.blink"; value = "blink.cmp"; }
         { extra = "coding.nvim-cmp"; value = "nvim-cmp"; }
       ]; }
-    { name = "explorer"; options = [
+    { name = "explorer"; label = "file explorer"; options = [
         { extra = "editor.snacks_explorer"; value = "snacks"; }
         { extra = "editor.neo-tree"; value = "neo-tree"; }
       ]; }
-    { name = "ts_lsp"; parent = "lang.typescript"; options = [
+    { name = "ts_lsp"; label = "TypeScript LSP"; parent = "lang.typescript"; options = [
         { extra = "lang.typescript.vtsls"; value = "vtsls"; }
         { extra = "lang.typescript.tsc"; value = "tsc"; }
       ]; }
@@ -122,16 +122,50 @@ let
       enabledOptions = lib.filter (o: builtins.elem o.extra enabledExtraNames) group.options;
       chosen = if enabledOptions != [ ] then builtins.head enabledOptions else builtins.head group.options;
     in
-      lib.optional parentEnabled (chosen // { inherit (group) name; implicit = enabledOptions == [ ]; })
+      lib.optional parentEnabled (chosen // {
+        inherit (group) name label;
+        implicit = enabledOptions == [ ];
+        inherit (group) options;
+      })
   ) defaultExtraGroups;
   implicitDefaultExtras = map (c: c.extra) (lib.filter (c: c.implicit) chosenDefaultExtras);
+  # Nix config is the source of truth: an option picked with :LazyExtras
+  # (lazyvim.json) instead is not built by Nix, so the pin still applies and
+  # a warning names the module option to enable instead.
+  extraOptionPath = extra: "programs.lazyvim.extras.${builtins.replaceStrings [ "_" ] [ "-" ] extra}.enable";
   defaultExtrasLua = ''
     -- [NIX] Pin LazyVim's default extras to the ones lazyvim-nix built
     vim.api.nvim_create_autocmd("User", {
       pattern = "LazyVimOptionsDefaults",
       once = true,
       callback = function()
-    ${lib.concatMapStrings (c: "    vim.g.lazyvim_${c.name} = \"${c.value}\"\n") chosenDefaultExtras}  end,
+        local picked = {}
+        local json = vim.g.lazyvim_json or (vim.fn.stdpath("config") .. "/lazyvim.json")
+        local file = io.open(json, "r")
+        if file then
+          local ok, data = pcall(vim.json.decode, file:read("*a"))
+          file:close()
+          for _, extra in ipairs(ok and type(data) == "table" and type(data.extras) == "table" and data.extras or {}) do
+            picked[extra] = true
+          end
+        end
+        for _, group in ipairs({
+    ${lib.concatMapStrings (c: "      { name = \"${c.name}\", label = \"${c.label}\", value = \"${c.value}\", built = \"${c.extra}\", options = {\n${lib.concatMapStrings (o: "        { extra = \"${o.extra}\", option = \"${extraOptionPath o.extra}\", nix = ${lib.boolToString (builtins.elem o.extra enabledExtraNames)} },\n") c.options}      } },\n") chosenDefaultExtras}    }) do
+          vim.g["lazyvim_" .. group.name] = group.value
+          for _, o in ipairs(group.options) do
+            -- Options already enabled in Nix are a Nix choice, not a conflict
+            if o.extra ~= group.built and not o.nix and picked["lazyvim.plugins.extras." .. o.extra] then
+              vim.notify(
+                ("`%s` was enabled with :LazyExtras, but lazyvim-nix builds `%s` for the %s.\nSet `%s = true` in your Nix config to use it."):format(
+                  o.extra, group.built, group.label, o.option
+                ),
+                vim.log.levels.WARN,
+                { title = "lazyvim-nix" }
+              )
+            end
+          end
+        end
+      end,
     })
 
   '';
