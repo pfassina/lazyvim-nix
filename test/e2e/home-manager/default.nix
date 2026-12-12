@@ -48,8 +48,16 @@ let
       # into the store, as they are after a real activation.
       cp -r --no-preserve=mode ${hm.config.home-files}/. "$HOME/"
 
+      # Run the check once startup is complete: this VimEnter autocmd is
+      # defined before init.lua, so it schedules the script to run after the
+      # VimEnter handlers of LazyVim, plugins and the user's config. A hang
+      # fails after 5 minutes (SIGKILL 10s later) instead of holding the build.
+      ${lib.optionalString (builtins.pathExists (./profiles + "/${name}.lua")) ''
+        export E2E_PROFILE_CHECK=${./profiles + "/${name}.lua"}
+      ''}
       status=0
-      ${nvim}/bin/nvim --headless -c "luafile ${./check.lua}" \
+      timeout -k 10 300 ${nvim}/bin/nvim --headless \
+        --cmd "autocmd VimEnter * ++once lua vim.schedule(function() local ok, err = pcall(dofile, [[${./check.lua}]]) if not ok then io.stderr:write('check.lua failed: ' .. tostring(err) .. '\n') vim.cmd('cquit 2') end end)" \
         > "$TMPDIR/stdout" 2> "$TMPDIR/stderr" || status=$?
 
       cat "$TMPDIR/stdout"
@@ -58,11 +66,18 @@ let
         cat "$TMPDIR/stderr"
       fi
 
+      if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+        echo "e2e ${name}: neovim timed out or was killed (status $status)"
+        exit 1
+      fi
       if [ "$status" -ne 0 ]; then
         echo "e2e ${name}: neovim exited with status $status"
         exit 1
       fi
-      if grep -qE '(^E[0-9]+:|Error|stack traceback)' "$TMPDIR/stderr"; then
+      # Error forms only (headless Neovim also prints warnings and info here).
+      # Messages are not always newline-separated on stderr, so the common
+      # forms are matched anywhere, not only at the start of a line.
+      if grep -qE '(^|[^[:alnum:]])E[0-9]+: |^Error|Error in |Error executing|Error detected while processing|stack traceback' "$TMPDIR/stderr"; then
         echo "e2e ${name}: errors on stderr"
         exit 1
       fi
