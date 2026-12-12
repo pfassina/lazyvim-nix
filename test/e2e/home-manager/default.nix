@@ -48,13 +48,16 @@ let
       # into the store, as they are after a real activation.
       cp -r --no-preserve=mode ${hm.config.home-files}/. "$HOME/"
 
-      # Run the check once startup is complete (VimEnter); ++nested lets the
-      # commands it runs (e.g. :edit) trigger their own autocmds. A hang fails
-      # after 5 minutes instead of holding the build.
-      export E2E_PROFILE_CHECK=${./profiles + "/${name}.lua"}
+      # Run the check once startup is complete: this VimEnter autocmd is
+      # defined before init.lua, so it schedules the script to run after the
+      # VimEnter handlers of LazyVim, plugins and the user's config. A hang
+      # fails after 5 minutes (SIGKILL 10s later) instead of holding the build.
+      ${lib.optionalString (builtins.pathExists (./profiles + "/${name}.lua")) ''
+        export E2E_PROFILE_CHECK=${./profiles + "/${name}.lua"}
+      ''}
       status=0
-      timeout 300 ${nvim}/bin/nvim --headless \
-        --cmd "autocmd VimEnter * ++once ++nested lua dofile([[${./check.lua}]])" \
+      timeout -k 10 300 ${nvim}/bin/nvim --headless \
+        --cmd "autocmd VimEnter * ++once lua vim.schedule(function() dofile([[${./check.lua}]]) end)" \
         > "$TMPDIR/stdout" 2> "$TMPDIR/stderr" || status=$?
 
       cat "$TMPDIR/stdout"
@@ -63,7 +66,7 @@ let
         cat "$TMPDIR/stderr"
       fi
 
-      if [ "$status" -eq 124 ]; then
+      if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
         echo "e2e ${name}: neovim timed out"
         exit 1
       fi
@@ -73,7 +76,7 @@ let
       fi
       # Real error forms only: headless Neovim also prints warnings and info
       # here, which may mention the word "error"
-      if grep -qE '(^|[^[:alnum:]])E[0-9]+: |Error executing|Error detected while processing|Error in |stack traceback' "$TMPDIR/stderr"; then
+      if grep -qE '(^|[^[:alnum:]])E[0-9]+: |^Error|Error executing|Error detected while processing|stack traceback' "$TMPDIR/stderr"; then
         echo "e2e ${name}: errors on stderr"
         exit 1
       fi

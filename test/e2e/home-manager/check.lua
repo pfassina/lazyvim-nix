@@ -1,16 +1,23 @@
 -- End-to-end check run inside the Nix build sandbox by test/e2e/home-manager/default.nix.
 --
--- default.nix runs this from a VimEnter autocmd, so Neovim has fully started
--- with the generated config. The script completes startup the way a UI
--- would, loads every plugin, exercises the treesitter parsers and queries,
--- runs the profile's own assertions and health checks, and exits non-zero
--- if anything went wrong. The sandbox has no network, so any plugin
--- lazy.nvim would have to clone shows up as a failure here.
+-- default.nix schedules this from VimEnter, so it runs after startup and
+-- after the VimEnter handlers of LazyVim, plugins and the user's config.
+-- The script completes startup the way a UI would, loads every plugin,
+-- exercises the treesitter parsers and queries, runs the profile's own
+-- assertions (profiles/<name>.lua, when present) and health checks, and
+-- exits non-zero if anything went wrong. The sandbox has no network, so
+-- any plugin lazy.nvim would have to clone shows up as a failure here.
 
 local failures = {}
+local seen_failures = {}
 
+-- Identical failures are reported once (e.g. an error notification passing
+-- through more than one notify wrapper)
 local function fail(msg)
-  failures[#failures + 1] = msg
+  if not seen_failures[msg] then
+    seen_failures[msg] = true
+    failures[#failures + 1] = msg
+  end
 end
 
 local function eq(what, got, want)
@@ -67,13 +74,11 @@ local function hook_notify()
   end
 end
 
--- Lines that are real errors, as opposed to messages that merely mention
--- the word (e.g. "No errors found")
+-- Lines that are errors: E-numbered errors, anything starting with "Error",
+-- and Lua tracebacks
 local error_patterns = {
   "^E%d+:",
-  "^Error executing",
-  "^Error detected while processing",
-  "^Error in ",
+  "^Error",
   "stack traceback",
 }
 local function is_error_line(line)
