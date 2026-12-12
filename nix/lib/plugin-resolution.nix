@@ -115,7 +115,14 @@ let
   resolvePlugin = cfg: pluginSpec:
     let
       nixName = self.resolvePluginName pluginSpec.name;
-      nixPlugin = pkgs.vimPlugins.${nixName} or null;
+      # A nixpkgs package that does not evaluate under the user's nixpkgs
+      # (removed alias, unfree, broken, unsupported platform) counts as
+      # unavailable. Looking it up can throw too, so all of it is guarded.
+      nixPluginLookup = builtins.tryEval (
+        let p = pkgs.vimPlugins.${nixName} or null;
+        in if p == null then null else builtins.seq p.drvPath p
+      );
+      nixPlugin = if nixPluginLookup.success then nixPluginLookup.value else null;
       versionInfo = pluginSpec.version_info or {};
 
       # Extract version information
@@ -156,10 +163,7 @@ let
 
       # Decision logic based on strategy
       useNixpkgs =
-        # (only when the nixpkgs package evaluates: it may be unfree or broken
-        # under the user's nixpkgs config)
-        if builtins.elem pluginSpec.name self.nativeBuildPlugins && nixPlugin != null
-          && (builtins.tryEval nixPlugin.drvPath).success then
+        if builtins.elem pluginSpec.name self.nativeBuildPlugins && nixPlugin != null then
           true
         else if cfg.pluginSource == "latest" then
           # Strategy "latest": Follow LazyVim specifications exactly

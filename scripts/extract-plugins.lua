@@ -298,6 +298,8 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			end)
 
 			if not handle then
+				stdout_pipe:close()
+				stderr_pipe:close()
 				table.insert(results, {
 					task = task,
 					code = -1,
@@ -329,9 +331,8 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			loop.read_start(stderr_pipe, function(err, data)
 				if err then
 					table.insert(error_chunks, err)
-					-- libuv stops reading after an error and sends no EOF; the
-					-- output is incomplete, so report a failure
-					read_failed = true
+					-- libuv sends no EOF after an error; only an incomplete stdout
+					-- makes the run fail
 					finalize()
 				elseif data then
 					table.insert(error_chunks, data)
@@ -514,6 +515,8 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			end)
 
 			if not handle then
+				stdout_pipe:close()
+				stderr_pipe:close()
 				table.insert(errors, { key = task.key, stderr = "failed to spawn git" })
 				active = active - 1
 				start_next()
@@ -540,9 +543,8 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			loop.read_start(stderr_pipe, function(err, data)
 				if err then
 					table.insert(stderr_chunks, err)
-					-- libuv stops reading after an error and sends no EOF; the
-					-- output is incomplete, so report a failure
-					read_failed = true
+					-- libuv sends no EOF after an error; only an incomplete stdout
+					-- makes the run fail
 					finalize()
 				elseif data then
 					table.insert(stderr_chunks, data)
@@ -777,6 +779,8 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			end)
 
 			if not handle then
+				stdout_pipe:close()
+				stderr_pipe:close()
 				table.insert(results, {
 					task = task,
 					code = -1,
@@ -808,9 +812,8 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			loop.read_start(stderr_pipe, function(err, data)
 				if err then
 					table.insert(error_chunks, err)
-					-- libuv stops reading after an error and sends no EOF; the
-					-- output is incomplete, so report a failure
-					read_failed = true
+					-- libuv sends no EOF after an error; only an incomplete stdout
+					-- makes the run fail
 					finalize()
 				elseif data then
 					table.insert(error_chunks, data)
@@ -1503,6 +1506,8 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 		else
 			local handle = io.popen("find '" .. extras_path .. "' -name '*.lua' -type f 2>/dev/null")
 			if not handle then
+				stdout_pipe:close()
+				stderr_pipe:close()
 				print("Warning: Could not scan extras directory: " .. extras_path)
 			else
 				for line in handle:lines() do
