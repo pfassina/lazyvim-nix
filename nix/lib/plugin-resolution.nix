@@ -12,7 +12,6 @@ let
     "iamcco/markdown-preview.nvim"
     "nvim-telescope/telescope-fzf-native.nvim"
     "saghen/blink.cmp"
-    "tzachar/cmp-tabnine"
     "yetone/avante.nvim"
   ];
 
@@ -157,7 +156,10 @@ let
 
       # Decision logic based on strategy
       useNixpkgs =
-        if builtins.elem pluginSpec.name self.nativeBuildPlugins && nixPlugin != null then
+        # (only when the nixpkgs package evaluates: it may be unfree or broken
+        # under the user's nixpkgs config)
+        if builtins.elem pluginSpec.name self.nativeBuildPlugins && nixPlugin != null
+          && (builtins.tryEval nixPlugin.drvPath).success then
           true
         else if cfg.pluginSource == "latest" then
           # Strategy "latest": Follow LazyVim specifications exactly

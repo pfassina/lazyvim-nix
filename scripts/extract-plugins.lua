@@ -262,12 +262,13 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			-- using the output then would truncate it mid-line.
 			local pending = 3
 			local exit_code
+			local read_failed = false
 			local function finalize()
 				pending = pending - 1
 				if pending > 0 then
 					return
 				end
-				local code = exit_code
+				local code = read_failed and -1 or exit_code
 				stdout_pipe:close()
 				stderr_pipe:close()
 				if handle and not handle:is_closing() then
@@ -314,6 +315,10 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			loop.read_start(stdout_pipe, function(err, data)
 				if err then
 					table.insert(error_chunks, err)
+					-- libuv stops reading after an error and sends no EOF; the
+					-- output is incomplete, so report a failure
+					read_failed = true
+					finalize()
 				elseif data then
 					table.insert(output_chunks, data)
 				else
@@ -324,6 +329,10 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			loop.read_start(stderr_pipe, function(err, data)
 				if err then
 					table.insert(error_chunks, err)
+					-- libuv stops reading after an error and sends no EOF; the
+					-- output is incomplete, so report a failure
+					read_failed = true
+					finalize()
 				elseif data then
 					table.insert(error_chunks, data)
 				else
@@ -467,12 +476,13 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			-- using the output then would truncate it mid-line.
 			local pending = 3
 			local exit_code
+			local read_failed = false
 			local function finalize()
 				pending = pending - 1
 				if pending > 0 then
 					return
 				end
-				local code = exit_code
+				local code = read_failed and -1 or exit_code
 				stdout_pipe:close()
 				stderr_pipe:close()
 				if handle and not handle:is_closing() then
@@ -516,6 +526,10 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			loop.read_start(stdout_pipe, function(err, data)
 				if err then
 					table.insert(stderr_chunks, err)
+					-- libuv stops reading after an error and sends no EOF; the
+					-- output is incomplete, so report a failure
+					read_failed = true
+					finalize()
 				elseif data then
 					table.insert(stdout_chunks, data)
 				else
@@ -526,6 +540,10 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			loop.read_start(stderr_pipe, function(err, data)
 				if err then
 					table.insert(stderr_chunks, err)
+					-- libuv stops reading after an error and sends no EOF; the
+					-- output is incomplete, so report a failure
+					read_failed = true
+					finalize()
 				elseif data then
 					table.insert(stderr_chunks, data)
 				else
@@ -723,12 +741,13 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			-- using the output then would truncate it mid-line.
 			local pending = 3
 			local exit_code
+			local read_failed = false
 			local function finalize()
 				pending = pending - 1
 				if pending > 0 then
 					return
 				end
-				local code = exit_code
+				local code = read_failed and -1 or exit_code
 				stdout_pipe:close()
 				stderr_pipe:close()
 				if handle and not handle:is_closing() then
@@ -775,6 +794,10 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			loop.read_start(stdout_pipe, function(err, data)
 				if err then
 					table.insert(error_chunks, err)
+					-- libuv stops reading after an error and sends no EOF; the
+					-- output is incomplete, so report a failure
+					read_failed = true
+					finalize()
 				elseif data then
 					table.insert(output_chunks, data)
 				else
@@ -785,6 +808,10 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			loop.read_start(stderr_pipe, function(err, data)
 				if err then
 					table.insert(error_chunks, err)
+					-- libuv stops reading after an error and sends no EOF; the
+					-- output is incomplete, so report a failure
+					read_failed = true
+					finalize()
 				elseif data then
 					table.insert(error_chunks, data)
 				else

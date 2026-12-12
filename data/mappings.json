@@ -57,6 +57,5 @@
   "hrsh7th/cmp-nvim-lsp": "cmp-nvim-lsp",
   "hrsh7th/cmp-path": "cmp-path",
   "L3MON4D3/LuaSnip": "luasnip",
-  "rafamadriz/friendly-snippets": "friendly-snippets",
-  "tzachar/cmp-tabnine": "cmp-tabnine"
+  "rafamadriz/friendly-snippets": "friendly-snippets"
 }

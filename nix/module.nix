@@ -122,16 +122,42 @@ let
       enabledOptions = lib.filter (o: builtins.elem o.extra enabledExtraNames) group.options;
       chosen = if enabledOptions != [ ] then builtins.head enabledOptions else builtins.head group.options;
     in
-      lib.optional parentEnabled (chosen // { inherit (group) name; implicit = enabledOptions == [ ]; })
+      lib.optional parentEnabled (chosen // {
+        inherit (group) name;
+        implicit = enabledOptions == [ ];
+        imports = map (o: "lazyvim.plugins.extras.${o.extra}") group.options;
+      })
   ) defaultExtraGroups;
   implicitDefaultExtras = map (c: c.extra) (lib.filter (c: c.implicit) chosenDefaultExtras);
+  # A group is left alone when the user picked one of its options with
+  # :LazyExtras (recorded in lazyvim.json), so that choice still applies.
   defaultExtrasLua = ''
-    -- [NIX] Pin LazyVim's default extras to the ones lazyvim-nix built
+    -- [NIX] Pin LazyVim's default extras to the ones lazyvim-nix built, unless
+    -- one of a group's options was picked with :LazyExtras
     vim.api.nvim_create_autocmd("User", {
       pattern = "LazyVimOptionsDefaults",
       once = true,
       callback = function()
-    ${lib.concatMapStrings (c: "    vim.g.lazyvim_${c.name} = \"${c.value}\"\n") chosenDefaultExtras}  end,
+        local picked = {}
+        local file = io.open(vim.fn.stdpath("config") .. "/lazyvim.json", "r")
+        if file then
+          local ok, data = pcall(vim.json.decode, file:read("*a"))
+          file:close()
+          for _, extra in ipairs(ok and type(data) == "table" and type(data.extras) == "table" and data.extras or {}) do
+            picked[extra] = true
+          end
+        end
+        for _, group in ipairs({
+    ${lib.concatMapStrings (c: "      { name = \"${c.name}\", value = \"${c.value}\", imports = { ${lib.concatMapStringsSep ", " (i: "\"${i}\"") c.imports} } },\n") chosenDefaultExtras}    }) do
+          local user_choice = false
+          for _, import in ipairs(group.imports) do
+            user_choice = user_choice or picked[import] == true
+          end
+          if not user_choice then
+            vim.g["lazyvim_" .. group.name] = group.value
+          end
+        end
+      end,
     })
 
   '';
