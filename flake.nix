@@ -30,6 +30,9 @@
             nix-prefetch-git
           ];
         };
+
+        # Build real home-manager configurations and run Neovim against them
+        checks = import ./test/e2e/home-manager { inherit pkgs; };
       })
     //
     {

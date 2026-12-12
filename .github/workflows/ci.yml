@@ -70,5 +70,29 @@ jobs:
           restore-prefixes-first-match: nix-${{ runner.os }}-flake-check-
           gc-max-store-size-linux: 2G
 
+      # The e2e checks are built by the e2e job below; only evaluate them here.
       - name: nix flake check
-        run: nix flake check
+        run: nix flake check --no-build
+
+  e2e:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [default, extras, config-files, nixpkgs]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install Nix
+        uses: nixbuild/nix-quick-install-action@v34
+
+      - name: Cache Nix store
+        uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: nix-${{ runner.os }}-e2e-${{ matrix.profile }}-${{ hashFiles('**/*.nix', 'flake.lock', 'data/**', 'test/e2e/**') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-e2e-${{ matrix.profile }}-
+          gc-max-store-size-linux: 6G
+
+      - name: Build and run e2e profile
+        run: nix build .#checks.x86_64-linux.e2e-${{ matrix.profile }} -L
