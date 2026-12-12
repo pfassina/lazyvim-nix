@@ -48,8 +48,13 @@ let
       # into the store, as they are after a real activation.
       cp -r --no-preserve=mode ${hm.config.home-files}/. "$HOME/"
 
+      # Run the check once startup is complete (VimEnter); ++nested lets the
+      # commands it runs (e.g. :edit) trigger their own autocmds. A hang fails
+      # after 5 minutes instead of holding the build.
+      export E2E_PROFILE_CHECK=${./profiles + "/${name}.lua"}
       status=0
-      ${nvim}/bin/nvim --headless -c "luafile ${./check.lua}" \
+      timeout 300 ${nvim}/bin/nvim --headless \
+        --cmd "autocmd VimEnter * ++once ++nested lua dofile([[${./check.lua}]])" \
         > "$TMPDIR/stdout" 2> "$TMPDIR/stderr" || status=$?
 
       cat "$TMPDIR/stdout"
@@ -58,11 +63,17 @@ let
         cat "$TMPDIR/stderr"
       fi
 
+      if [ "$status" -eq 124 ]; then
+        echo "e2e ${name}: neovim timed out"
+        exit 1
+      fi
       if [ "$status" -ne 0 ]; then
         echo "e2e ${name}: neovim exited with status $status"
         exit 1
       fi
-      if grep -qE '(^E[0-9]+:|Error|stack traceback)' "$TMPDIR/stderr"; then
+      # Real error forms only: headless Neovim also prints warnings and info
+      # here, which may mention the word "error"
+      if grep -qE '(^|[^[:alnum:]])E[0-9]+: |Error executing|Error detected while processing|Error in |stack traceback' "$TMPDIR/stderr"; then
         echo "e2e ${name}: errors on stderr"
         exit 1
       fi
