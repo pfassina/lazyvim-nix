@@ -53,11 +53,19 @@
             parts = lib.splitString "." extraName;
             category = lib.head parts;
             extraConfig = lib.attrByPath (lib.tail parts) {} cfg.extras.${category};
+            # A nested extra (e.g. lang.typescript.vtsls, which LazyVim loads by
+            # default with lang.typescript) also follows its parent's settings
+            parentConfig =
+              if lib.length parts > 2
+              then lib.attrByPath (lib.init (lib.tail parts)) {} cfg.extras.${category}
+              else {};
             extraTools = dependencies.extras.${extraName} or [];
 
             # Check installation options
-            shouldInstallDependencies = extraConfig.installDependencies or false;
-            shouldInstallRuntimeDependencies = extraConfig.installRuntimeDependencies or false;
+            shouldInstallDependencies =
+              (extraConfig.installDependencies or false) || (parentConfig.installDependencies or false);
+            shouldInstallRuntimeDependencies =
+              (extraConfig.installRuntimeDependencies or false) || (parentConfig.installRuntimeDependencies or false);
           in
             if extraTools != [] then
               let

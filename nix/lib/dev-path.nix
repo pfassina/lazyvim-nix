@@ -61,10 +61,15 @@ rec {
     let
       # nvim-treesitter is excluded here because the starter patcher injects a
       # dedicated spec for it (see starter-patcher.nix defaultTreesitterSpec).
+      #
+      # The specs are optional: they only point lazy.nvim at the Nix-built
+      # copy. Whether a plugin is active is decided by LazyVim's and the
+      # user's own specs, so a built dependency that LazyVim marks optional
+      # (or one of an optional spec) is not force-enabled.
       devPluginSpecs = lib.zipListsWith (spec: plugin:
         if plugin != null &&
            spec.name != "nvim-treesitter/nvim-treesitter" then
-          ''{ "${spec.name}", dev = true, pin = true },''
+          ''{ "${spec.name}", dev = true, pin = true, optional = true },''
         else
           null
       ) allPluginSpecs resolvedPlugins;

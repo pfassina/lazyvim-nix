@@ -57,9 +57,17 @@ let
       -- LazyVim's colorscheme spec uses a name unlike the repository basename.
       { "catppuccin/nvim", name = "catppuccin", opts = { flavour = "mocha" } },
       { "other/nvim", name = "other" },
+      { "nvim-mini/mini.ai" },
+      { "nvim-mini/mini.pairs" },
+      { "folke/trouble.nvim" },
       ${lib.concatStringsSep "\n      " devSpecs}
     }
     local Spec = require("lazy.core.plugin").Spec
+    -- Dev specs only point at Nix packages; on their own they enable nothing.
+    local dev_only = Spec.new({
+      ${lib.concatStringsSep "\n      " devSpecs}
+    }, { pkg = false })
+    assert(vim.tbl_isempty(dev_only.plugins), "dev specs alone must not enable plugins")
     local spec = Spec.new(specs, { pkg = false })
     assert(#spec.notifs == 0, vim.inspect(spec.notifs))
     local plugins = spec.plugins
@@ -103,7 +111,7 @@ in {
     (getLinkPath "folke/trouble.nvim") "folke--trouble.nvim/trouble.nvim";
 
   test-dev-specs-format = testLib.testEval "dev-specs-format"
-    (builtins.head devSpecs) ''{ "catppuccin/nvim", dev = true, pin = true },'';
+    (builtins.head devSpecs) ''{ "catppuccin/nvim", dev = true, pin = true, optional = true },'';
 
   test-dev-specs-exclusions = testLib.testEval "dev-specs-exclusions"
     (builtins.length (generateDevPluginSpecs devPathLib [

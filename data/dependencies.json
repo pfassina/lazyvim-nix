@@ -492,6 +492,11 @@
         ]
       }
     ],
+    "lang.typescript": [
+      {
+        "name": "js-debug-adapter"
+      }
+    ],
     "lang.typescript.biome": [
       {
         "name": "biome",
@@ -505,11 +510,6 @@
             "name": "npm"
           }
         ]
-      }
-    ],
-    "lang.typescript.init": [
-      {
-        "name": "js-debug-adapter"
       }
     ],
     "lang.typescript.oxc": [
