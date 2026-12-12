@@ -3,6 +3,19 @@
 
 let
   self = {
+  # Plugins whose LazyVim spec has a native build step (compiled library,
+  # downloaded binary, npm app). A plain source build skips that step and
+  # lazy.nvim cannot run it inside the read-only store, so these always use
+  # the nixpkgs derivation, which performs the build, when it exists.
+  nativeBuildPlugins = [
+    "L3MON4D3/LuaSnip"
+    "iamcco/markdown-preview.nvim"
+    "nvim-telescope/telescope-fzf-native.nvim"
+    "saghen/blink.cmp"
+    "tzachar/cmp-tabnine"
+    "yetone/avante.nvim"
+  ];
+
   # Helper function to build a vim plugin from source
   buildVimPluginFromSource = pluginSpec:
     let
@@ -144,7 +157,9 @@ let
 
       # Decision logic based on strategy
       useNixpkgs =
-        if cfg.pluginSource == "latest" then
+        if builtins.elem pluginSpec.name self.nativeBuildPlugins && nixPlugin != null then
+          true
+        else if cfg.pluginSource == "latest" then
           # Strategy "latest": Follow LazyVim specifications exactly
           # Use nixpkgs only if it matches AND LazyVim doesn't require special handling
           nixpkgsMatchesTarget && !lazyvimRequiresBranch && !lazyvimRequiresNoReleases

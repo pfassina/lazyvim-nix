@@ -88,11 +88,62 @@ let
   # Enabled extra identifiers (category.name) for downstream tooling
   enabledExtraNames = map (extra: "${extra.category}.${extra.name}") enabledExtras;
 
+  # LazyVim picks one extra per group (picker, cmp, explorer, TypeScript LSP)
+  # in register_defaults (lazyvim/config/init.lua): vim.g.lazyvim_<group> if
+  # set, else the first enabled option, else a default that depends on the
+  # install version recorded in lazyvim.json. The module makes that choice
+  # here, builds the chosen extra's plugins, tools and parsers, and pins it
+  # with vim.g so LazyVim loads what Nix built. LazyVim's default options
+  # reset picker and cmp to "auto", so the values are set right after those
+  # (User LazyVimOptionsDefaults) and before the user's own options.lua.
+  # A group with a parent only applies when the parent extra is enabled.
+  defaultExtraGroups = [
+    { name = "picker"; options = [
+        { extra = "editor.snacks_picker"; value = "snacks"; }
+        { extra = "editor.fzf"; value = "fzf"; }
+        { extra = "editor.telescope"; value = "telescope"; }
+      ]; }
+    { name = "cmp"; options = [
+        { extra = "coding.blink"; value = "blink.cmp"; }
+        { extra = "coding.nvim-cmp"; value = "nvim-cmp"; }
+      ]; }
+    { name = "explorer"; options = [
+        { extra = "editor.snacks_explorer"; value = "snacks"; }
+        { extra = "editor.neo-tree"; value = "neo-tree"; }
+      ]; }
+    { name = "ts_lsp"; parent = "lang.typescript"; options = [
+        { extra = "lang.typescript.vtsls"; value = "vtsls"; }
+        { extra = "lang.typescript.tsc"; value = "tsc"; }
+      ]; }
+  ];
+  chosenDefaultExtras = lib.concatMap (group:
+    let
+      parentEnabled = !(group ? parent) || builtins.elem group.parent enabledExtraNames;
+      enabledOptions = lib.filter (o: builtins.elem o.extra enabledExtraNames) group.options;
+      chosen = if enabledOptions != [ ] then builtins.head enabledOptions else builtins.head group.options;
+    in
+      lib.optional parentEnabled (chosen // { inherit (group) name; implicit = enabledOptions == [ ]; })
+  ) defaultExtraGroups;
+  implicitDefaultExtras = map (c: c.extra) (lib.filter (c: c.implicit) chosenDefaultExtras);
+  defaultExtrasLua = ''
+    -- [NIX] Pin LazyVim's default extras to the ones lazyvim-nix built
+    vim.api.nvim_create_autocmd("User", {
+      pattern = "LazyVimOptionsDefaults",
+      once = true,
+      callback = function()
+    ${lib.concatMapStrings (c: "    vim.g.lazyvim_${c.name} = \"${c.value}\"\n") chosenDefaultExtras}  end,
+    })
+
+  '';
+
+  # Extras LazyVim will load: the enabled ones plus the defaults it imports
+  activeExtraNames = enabledExtraNames ++ implicitDefaultExtras;
+
   # Derive automatic treesitter parsers
-  automaticTreesitterParsers = treesitterLib.automaticTreesitterParsers cfg enabledExtraNames;
+  automaticTreesitterParsers = treesitterLib.automaticTreesitterParsers cfg activeExtraNames;
 
   # Calculate system dependencies
-  systemPackages = dependenciesLib.systemPackages cfg enabledExtraNames;
+  systemPackages = dependenciesLib.systemPackages cfg activeExtraNames;
 
   # Scan for user plugins from the default LazyVim config directory
   userPlugins = if cfg.enable then
@@ -102,29 +153,11 @@ let
   # Filter plugins by category: only build core plugins by default
   corePlugins = builtins.filter (p: p.is_core or false) (dataLib.pluginData.plugins or []);
 
-  # LazyVim imports one extra per group by default when none of the group's
-  # alternatives is enabled (register_defaults in lazyvim/config/init.lua).
-  # Their plugins have to be built too, or lazy.nvim clones them at startup.
-  # A group with a parent only applies when the parent extra is enabled.
-  defaultExtraGroups = [
-    { options = [ "editor.snacks_picker" "editor.fzf" "editor.telescope" ]; }
-    { options = [ "coding.blink" "coding.nvim-cmp" ]; }
-    { options = [ "editor.snacks_explorer" "editor.neo-tree" ]; }
-    { parent = "lang.typescript"; options = [ "lang.typescript.vtsls" "lang.typescript.tsc" ]; }
-  ];
-  implicitDefaultExtras = lib.concatMap (group:
-    let
-      parentEnabled = !(group ? parent) || builtins.elem group.parent enabledExtraNames;
-      alternativeEnabled = lib.any (extra: builtins.elem extra enabledExtraNames) group.options;
-    in
-      lib.optional (parentEnabled && !alternativeEnabled) (builtins.head group.options)
-  ) defaultExtraGroups;
-
   # Get plugins from enabled extras only
   extrasPlugins =
     let
       # Get list of enabled extras files (e.g., ["extras.ai.copilot", "extras.lang.python"])
-      enabledExtrasFiles = map (name: "extras.${name}") (enabledExtraNames ++ implicitDefaultExtras);
+      enabledExtrasFiles = map (name: "extras.${name}") activeExtraNames;
 
       # Check if a plugin is needed by an enabled extra: the extra it was
       # first found in, or any other extra that also uses it
@@ -275,7 +308,7 @@ in {
 
     # Create LazyVim configuration
     xdg.configFile = {
-      "${cfg.appName}/init.lua".text = lazyConfig;
+      "${cfg.appName}/init.lua".text = defaultExtrasLua + lazyConfig;
 
       # LazyVim config files - use configFiles if available, otherwise use string options
       "${cfg.appName}/lua/config/autocmds.lua" = mkIf (

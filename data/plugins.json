@@ -1,15 +1,13 @@
 {
   "version": "v16.0.3",
   "commit": "855de2264b7522ee0946c75127acc2ddca674e1b",
-  "generated": "2026-12-12 10:19:10",
+  "generated": "2026-12-12 10:43:14",
   "extraction_report": {
     "total_plugins": 146,
-    "mapped_plugins": 119,
-    "unmapped_plugins": 27,
+    "mapped_plugins": 120,
+    "unmapped_plugins": 26,
     "multi_module_plugins": 9,
     "mapping_suggestions": [
-      {
-      },
       {
       },
       {
@@ -2252,7 +2250,6 @@
       },
       "source_file": "extras.ai.tabnine",
       "extra_sources": [
-        "extras.coding.blink",
         "extras.lang.julia"
       ],
       "is_core": false,

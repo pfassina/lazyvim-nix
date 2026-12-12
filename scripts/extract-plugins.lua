@@ -257,7 +257,17 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			local error_chunks = {}
 			local handle
 
-			local function finalize(code)
+			-- Finish only once the process has exited and both pipes reached EOF:
+			-- the exit callback can run before the last stdout chunk is read, and
+			-- using the output then would truncate it mid-line.
+			local pending = 3
+			local exit_code
+			local function finalize()
+				pending = pending - 1
+				if pending > 0 then
+					return
+				end
+				local code = exit_code
 				stdout_pipe:close()
 				stderr_pipe:close()
 				if handle and not handle:is_closing() then
@@ -281,7 +291,10 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			handle = loop.spawn("nix-prefetch-git", {
 				args = task.args,
 				stdio = { nil, stdout_pipe, stderr_pipe },
-			}, finalize)
+			}, function(code)
+				exit_code = code
+				finalize()
+			end)
 
 			if not handle then
 				table.insert(results, {
@@ -303,6 +316,8 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 					table.insert(error_chunks, err)
 				elseif data then
 					table.insert(output_chunks, data)
+				else
+					finalize()
 				end
 			end)
 
@@ -311,6 +326,8 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 					table.insert(error_chunks, err)
 				elseif data then
 					table.insert(error_chunks, data)
+				else
+					finalize()
 				end
 			end)
 		end
@@ -445,7 +462,17 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			local stderr_chunks = {}
 			local handle
 
-			local function finalize(code)
+			-- Finish only once the process has exited and both pipes reached EOF:
+			-- the exit callback can run before the last stdout chunk is read, and
+			-- using the output then would truncate it mid-line.
+			local pending = 3
+			local exit_code
+			local function finalize()
+				pending = pending - 1
+				if pending > 0 then
+					return
+				end
+				local code = exit_code
 				stdout_pipe:close()
 				stderr_pipe:close()
 				if handle and not handle:is_closing() then
@@ -471,7 +498,10 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			handle = loop.spawn("git", {
 				args = { "ls-remote", task.url, "HEAD", "refs/heads/*", "refs/tags/*" },
 				stdio = { nil, stdout_pipe, stderr_pipe },
-			}, finalize)
+			}, function(code)
+				exit_code = code
+				finalize()
+			end)
 
 			if not handle then
 				table.insert(errors, { key = task.key, stderr = "failed to spawn git" })
@@ -488,6 +518,8 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 					table.insert(stderr_chunks, err)
 				elseif data then
 					table.insert(stdout_chunks, data)
+				else
+					finalize()
 				end
 			end)
 
@@ -496,6 +528,8 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 					table.insert(stderr_chunks, err)
 				elseif data then
 					table.insert(stderr_chunks, data)
+				else
+					finalize()
 				end
 			end)
 		end
@@ -684,7 +718,17 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			local error_chunks = {}
 			local handle
 
-			local function finalize(code)
+			-- Finish only once the process has exited and both pipes reached EOF:
+			-- the exit callback can run before the last stdout chunk is read, and
+			-- using the output then would truncate it mid-line.
+			local pending = 3
+			local exit_code
+			local function finalize()
+				pending = pending - 1
+				if pending > 0 then
+					return
+				end
+				local code = exit_code
 				stdout_pipe:close()
 				stderr_pipe:close()
 				if handle and not handle:is_closing() then
@@ -708,7 +752,10 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			handle = loop.spawn("nix-prefetch-git", {
 				args = task.args,
 				stdio = { nil, stdout_pipe, stderr_pipe },
-			}, finalize)
+			}, function(code)
+				exit_code = code
+				finalize()
+			end)
 
 			if not handle then
 				table.insert(results, {
@@ -730,6 +777,8 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 					table.insert(error_chunks, err)
 				elseif data then
 					table.insert(output_chunks, data)
+				else
+					finalize()
 				end
 			end)
 
@@ -738,6 +787,8 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 					table.insert(error_chunks, err)
 				elseif data then
 					table.insert(error_chunks, data)
+				else
+					finalize()
 				end
 			end)
 		end
@@ -1198,6 +1249,8 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			}),
 			cmd = noop,
 			g = {},
+			-- Fixed values, so the output doesn't depend on who runs the update
+			env = { HOME = "/home/user" },
 		}, { __index = vim })
 
 		local env = setmetatable({
@@ -1282,12 +1335,23 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 		end
 
 		-- A plugin already found (possibly in another extra) through a
-		-- different spec: merge that spec's dependencies, and record that this
-		-- extra needs the plugin too
+		-- different spec: merge that spec's dependencies, fill in spec fields the
+		-- first spec lacked (it may have been a bare dependency string without a
+		-- version), and record that this extra needs the plugin too
 		local function attribute_existing(normalized, item)
 			local entry = extra_entry_by_name[normalized]
 			if not entry then
 				return
+			end
+			local fresh = new_plugin_info(normalized, entry.owner, entry.repo, item)
+			for _, field in ipairs({ "event", "cmd", "ft", "enabled", "lazy", "priority" }) do
+				if entry[field] == nil then
+					entry[field] = fresh[field]
+				end
+			end
+			if entry.version_info.lazyvim_version == nil and fresh.version_info.lazyvim_version ~= nil then
+				entry.version_info.lazyvim_version = fresh.version_info.lazyvim_version
+				entry.version_info.lazyvim_version_type = fresh.version_info.lazyvim_version_type
 			end
 			for _, dep in ipairs(normalize_deps(item.dependencies)) do
 				if not vim.tbl_contains(entry.dependencies, dep) then
@@ -1313,6 +1377,12 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 				item = { item }
 			end
 			if type(item) ~= "table" then
+				return
+			end
+
+			-- An optional dependency is only enabled when another spec adds the
+			-- plugin for real; that spec is where it gets attributed
+			if is_dependency and item.optional == true then
 				return
 			end
 

@@ -54,7 +54,8 @@ function M.collect(lazyvim_path)
     local content = read_file(file_path)
     if content then
       local relative = file_path:sub(#extras_root + 2)
-      local module = relative:gsub("%.lua$", ""):gsub("/", ".")
+      -- "lang/typescript/init.lua" is the "lang.typescript" extra
+      local module = relative:gsub("%.lua$", ""):gsub("/", "."):gsub("%.init$", "")
       table.insert(entries, {
         path = file_path,
         relative = relative,
