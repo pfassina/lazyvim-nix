@@ -102,14 +102,35 @@ let
   # Filter plugins by category: only build core plugins by default
   corePlugins = builtins.filter (p: p.is_core or false) (dataLib.pluginData.plugins or []);
 
+  # LazyVim imports one extra per group by default when none of the group's
+  # alternatives is enabled (register_defaults in lazyvim/config/init.lua).
+  # Their plugins have to be built too, or lazy.nvim clones them at startup.
+  # A group with a parent only applies when the parent extra is enabled.
+  defaultExtraGroups = [
+    { options = [ "editor.snacks_picker" "editor.fzf" "editor.telescope" ]; }
+    { options = [ "coding.blink" "coding.nvim-cmp" ]; }
+    { options = [ "editor.snacks_explorer" "editor.neo-tree" ]; }
+    { parent = "lang.typescript"; options = [ "lang.typescript.vtsls" "lang.typescript.tsc" ]; }
+  ];
+  implicitDefaultExtras = lib.concatMap (group:
+    let
+      parentEnabled = !(group ? parent) || builtins.elem group.parent enabledExtraNames;
+      alternativeEnabled = lib.any (extra: builtins.elem extra enabledExtraNames) group.options;
+    in
+      lib.optional (parentEnabled && !alternativeEnabled) (builtins.head group.options)
+  ) defaultExtraGroups;
+
   # Get plugins from enabled extras only
   extrasPlugins =
     let
       # Get list of enabled extras files (e.g., ["extras.ai.copilot", "extras.lang.python"])
-      enabledExtrasFiles = map (extra: "extras.${extra.category}.${extra.name}") enabledExtras;
+      enabledExtrasFiles = map (name: "extras.${name}") (enabledExtraNames ++ implicitDefaultExtras);
 
-      # Check if a plugin belongs to an enabled extra
-      isExtraEnabled = plugin: builtins.elem (plugin.source_file or "") enabledExtrasFiles;
+      # Check if a plugin is needed by an enabled extra: the extra it was
+      # first found in, or any other extra that also uses it
+      isExtraEnabled = plugin:
+        lib.any (file: builtins.elem file enabledExtrasFiles)
+          ([ (plugin.source_file or "") ] ++ (plugin.extra_sources or [ ]));
 
       # Get all non-core plugins (i.e., extras plugins)
       allExtrasPlugins = builtins.filter (p: !(p.is_core or false)) (dataLib.pluginData.plugins or []);

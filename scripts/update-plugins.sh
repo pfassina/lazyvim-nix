@@ -18,7 +18,7 @@ STARTER_CACHE="$CACHE_DIR/starter"
 MASON_CACHE="$CACHE_DIR/mason-registry"
 EXTRAS_CACHE_ROOT="$CACHE_DIR/extras"
 RELEASE_CACHE_ROOT="$CACHE_DIR/releases"
-CACHE_SCHEMA_VERSION="2"
+CACHE_SCHEMA_VERSION="3"
 STARTER_REPO="https://github.com/LazyVim/starter.git"
 
 mkdir -p "$CACHE_DIR"

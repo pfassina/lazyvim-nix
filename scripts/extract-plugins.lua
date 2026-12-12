@@ -1121,6 +1121,10 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 		end
 	end
 
+	-- Plugin entries created while scanning extras, by name, so later extras
+	-- that need the same plugin can be recorded in its extra_sources
+	local extra_entry_by_name = {}
+
 	-- Function to extract plugins from a single LazyVim extra file
 	local function extract_plugins_from_extra(extra_path, relative_path, preloaded_content)
 		local content = preloaded_content
@@ -1133,69 +1137,73 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 			file:close()
 		end
 
-		-- Create a safe environment for loading the extra
-		local function noop(...) return nil end
-		local function const_zero(...) return 0 end
-		local function const_false(...) return false end
-		local function const_empty_string(...) return "" end
+		-- Environment for evaluating an extra. Extras run top-level code
+		-- (LazyVim helpers, vim.env, vim.filetype.add, vim.api, ...), so
+		-- anything not stubbed here falls back to the real globals of this
+		-- headless Neovim. vim.fn is stubbed so the result doesn't depend on the
+		-- machine running the update (executables, platform, ...).
+		local function noop() return nil end
+		local function const_zero() return 0 end
+		local function const_false() return false end
+		local function const_empty_string() return "" end
 
-		local function stub_callable(return_value)
-			return function()
-				return return_value
-			end
+		-- Every field of a deep stub is another deep stub, and calling one
+		-- returns nil. Used for LazyVim helper namespaces (LazyVim.cmp,
+		-- LazyVim.lsp, ...) whose results are irrelevant to plugin extraction.
+		local deep_stub_mt = {}
+		deep_stub_mt.__index = function(t, k)
+			local s = setmetatable({}, deep_stub_mt)
+			rawset(t, k, s)
+			return s
+		end
+		deep_stub_mt.__call = noop
+		local function deep_stub(fields)
+			return setmetatable(fields or {}, deep_stub_mt)
 		end
 
-		local function stub_function()
-			return function()
-				return nil
-			end
-		end
+		local lazyvim_stub = deep_stub({
+			has = const_false,
+			has_extra = const_false,
+			is_win = const_false,
+			on_very_lazy = noop,
+			memoize = function(fn) return fn end,
+			-- Picker extras `return {}` early when registration fails
+			pick = deep_stub({ register = function() return true end }),
+			config = deep_stub({
+				-- Mirror LazyVim: with no user choice, the first option is used
+				register_defaults = function(_, extras)
+					local first = vim.deepcopy(extras[1])
+					first.enabled = true
+					first.import = "lazyvim.plugins.extras." .. first.extra
+					return first
+				end,
+			}),
+		})
 
-		local env = {
-			pairs = pairs,
-			ipairs = ipairs,
-			onumber = tonumber,
-			tostring = tostring,
-			type = type,
-			table = table,
-			string = string,
-			math = math,
-			LazyVim = {
-				has = const_false,
-				has_extra = const_false,
-				on_very_lazy = noop,
-				memoize = function(_, fn) return fn end,
-				cmp = setmetatable({}, { __index = function() return {} end }),
-				pick = setmetatable({}, { __index = stub_function }),
-				util = setmetatable({}, { __index = stub_function }),
-			},
-			vim = {
-				fn = setmetatable({
-					has = const_zero,
-					executable = const_zero,
-					is_win = const_zero,
-					isdirectory = const_zero,
-					filereadable = const_zero,
-					line = const_zero,
-					col = const_zero,
-					stdpath = const_empty_string,
-					expand = const_empty_string,
-					trim = const_empty_string,
-					tolower = const_empty_string,
-					glob = const_empty_string,
-					json_decode = function(_, _) return {} end,
-					input = const_empty_string,
-				}, {
-					__index = function()
-						return const_zero
-					end,
-				}),
-				cmd = noop,
-				g = {},
-				api = setmetatable({}, { __index = function() return noop end }),
-				loop = setmetatable({}, { __index = function() return noop end }),
-			},
-		}
+		local vim_stub = setmetatable({
+			fn = setmetatable({
+				has = const_zero,
+				executable = const_zero,
+				isdirectory = const_zero,
+				filereadable = const_zero,
+				stdpath = const_empty_string,
+				expand = const_empty_string,
+				glob = const_empty_string,
+				input = const_empty_string,
+				json_decode = function() return {} end,
+			}, {
+				__index = function()
+					return const_zero
+				end,
+			}),
+			cmd = noop,
+			g = {},
+		}, { __index = vim })
+
+		local env = setmetatable({
+			LazyVim = lazyvim_stub,
+			vim = vim_stub,
+		}, { __index = _G })
 
 		-- Load the extra file
 		local chunk, err = load(content, extra_path, "t", env)
@@ -1224,66 +1232,104 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 
 		local plugins = {}
 
-		-- Extract plugin specs from the result
-		-- Extras return an array-like table where each entry is either:
-		-- 1. A plugin spec table with a plugin name as [1]
-		-- 2. Metadata like "recommended"
-		for _, item in ipairs(result) do
-			if type(item) == "table" and item[1] and type(item[1]) == "string" then
-				-- Skip optional plugins
-				if item.optional == true then
-					print("    Skipping optional plugin: " .. item[1])
-					goto continue
+		-- e.g. "ai/copilot.lua" -> "extras.ai.copilot",
+		-- "lang/typescript/init.lua" -> "extras.lang.typescript"
+		local source_file = "extras." .. relative_path:gsub("/", "."):gsub("%.lua$", ""):gsub("%.init$", "")
+
+		local function new_plugin_info(normalized, owner, repo, item)
+			return {
+				name = normalized,
+				owner = owner,
+				repo = repo,
+				dependencies = normalize_deps(item.dependencies),
+				event = item.event,
+				cmd = item.cmd,
+				ft = item.ft,
+				enabled = item.enabled,
+				lazy = item.lazy,
+				priority = item.priority,
+				source_file = source_file,
+				is_core = false, -- Extras are never core
+				version_info = {
+					-- LazyVim specification
+					lazyvim_version = item.version ~= nil and item.version
+						or item.tag or item.commit or item.branch,
+					lazyvim_version_type = item.version ~= nil and "version"
+						or item.tag and "tag"
+						or item.commit and "commit"
+						or item.branch and "branch"
+						or nil,
+					-- Resolved version (filled by fetch script)
+					commit = nil,
+					branch = nil,
+					tag = nil,
+					-- Build metadata
+					nixpkgs_version = nil,
+					sha256 = nil,
+					fetched_at = nil,
+				},
+			}
+		end
+
+		local function add_plugin(plugin_info, url)
+			repo_index[plugin_info.owner .. "/" .. plugin_info.repo] = {
+				owner = plugin_info.owner,
+				repo = plugin_info.repo,
+				url = url or string.format("https://github.com/%s/%s", plugin_info.owner, plugin_info.repo),
+			}
+			extra_entry_by_name[plugin_info.name] = plugin_info
+			table.insert(plugins, plugin_info)
+		end
+
+		-- A plugin already found (possibly in another extra) through a
+		-- different spec: merge that spec's dependencies, and record that this
+		-- extra needs the plugin too
+		local function attribute_existing(normalized, item)
+			local entry = extra_entry_by_name[normalized]
+			if not entry then
+				return
+			end
+			for _, dep in ipairs(normalize_deps(item.dependencies)) do
+				if not vim.tbl_contains(entry.dependencies, dep) then
+					table.insert(entry.dependencies, dep)
 				end
+			end
+			if entry.source_file ~= source_file then
+				entry.extra_sources = entry.extra_sources or {}
+				if not vim.tbl_contains(entry.extra_sources, source_file) then
+					table.insert(entry.extra_sources, source_file)
+				end
+			end
+		end
 
-				-- This is a plugin spec
-				local plugin_name = item[1]
+		-- Extras return an array-like table where each entry is a plugin spec
+		-- (name as [1], or a url) or metadata like "recommended". A spec's
+		-- dependencies are needed by this extra even when the spec itself is
+		-- optional or its plugin is defined elsewhere (e.g. neoconf.nvim as a
+		-- dependency of nvim-lspconfig), so they are collected recursively.
+		local add_spec
+		add_spec = function(item, is_dependency)
+			if type(item) == "string" then
+				item = { item }
+			end
+			if type(item) ~= "table" then
+				return
+			end
 
-				-- Normalize the plugin name
-				local normalized = normalize_name(plugin_name)
-				if normalized and not seen[normalized] then
-					seen[normalized] = true
+			-- Top-level optional specs extend a plugin owned by another extra
+			local skip = item.optional == true and not is_dependency
 
-					-- Extract owner/repo from the plugin name
+			if type(item[1]) == "string" then
+				local normalized = normalize_name(item[1])
+				if skip then
+					print("    Skipping optional plugin: " .. item[1])
+				elseif normalized and seen[normalized] then
+					attribute_existing(normalized, item)
+				elseif normalized then
 					local owner, repo = normalized:match("^([^/]+)/(.+)$")
 					if owner and repo then
-						-- Convert relative path to source_file format
-						-- e.g., "ai/copilot.lua" -> "extras.ai.copilot"
-						local source_file = "extras." .. relative_path:gsub("/", "."):gsub("%.lua$", "")
-
-						local plugin_info = {
-							name = normalized,
-							owner = owner,
-							repo = repo,
-							dependencies = normalize_deps(item.dependencies),
-							event = item.event,
-							cmd = item.cmd,
-							ft = item.ft,
-							enabled = item.enabled,
-							lazy = item.lazy,
-							priority = item.priority,
-							source_file = source_file,
-							is_core = false,  -- Extras are never core
-							-- Enhanced version info structure
-							version_info = {
-								-- LazyVim specification
-								lazyvim_version = item.version ~= nil and item.version
-									or item.tag or item.commit or item.branch,
-								lazyvim_version_type = item.version ~= nil and "version"
-									or item.tag and "tag"
-									or item.commit and "commit"
-									or item.branch and "branch"
-									or nil,
-								-- Resolved version (filled by fetch script)
-								commit = nil,
-								branch = nil,
-								tag = nil,
-								-- Build metadata
-								nixpkgs_version = nil,
-								sha256 = nil,
-								fetched_at = nil,
-							},
-						}
+						seen[normalized] = true
+						local plugin_info = new_plugin_info(normalized, owner, repo, item)
 
 						-- Add multi-module info if applicable
 						if multi_module_mappings[normalized] then
@@ -1296,78 +1342,40 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 							}
 						end
 
-						local repo_key = plugin_info.owner .. "/" .. plugin_info.repo
-						repo_index[repo_key] = {
-							owner = plugin_info.owner,
-							repo = plugin_info.repo,
-							url = string.format("https://github.com/%s/%s", plugin_info.owner, plugin_info.repo),
-						}
-
-						table.insert(plugins, plugin_info)
+						add_plugin(plugin_info)
 					end
 				end
-			elseif type(item) == "table" and item.url and type(item.url) == "string" then
-				-- Handle URL-only specs (e.g., Codeberg-hosted plugins)
-				if item.optional == true then
-					print("    Skipping optional URL plugin: " .. item.url)
-					goto continue
-				end
-
+			elseif type(item.url) == "string" then
+				-- URL-only specs (e.g., Codeberg-hosted plugins)
 				local url = item.url:gsub("%.git$", "")
 				local owner, repo = url:match("https?://[^/]+/([^/]+)/([^/]+)$")
-				if owner and repo then
-					local normalized = owner .. "/" .. repo
-					if not seen[normalized] then
-						seen[normalized] = true
-
-						local source_file = "extras." .. relative_path:gsub("/", "."):gsub("%.lua$", "")
-
-						local plugin_info = {
-							name = normalized,
-							owner = owner,
-							repo = repo,
-							source_url = url,
-							dependencies = normalize_deps(item.dependencies),
-							event = item.event,
-							cmd = item.cmd,
-							ft = item.ft,
-							enabled = item.enabled,
-							lazy = item.lazy,
-							priority = item.priority,
-							source_file = source_file,
-							is_core = false,
-							version_info = {
-								lazyvim_version = item.version ~= nil and item.version
-									or item.tag or item.commit or item.branch,
-								lazyvim_version_type = item.version ~= nil and "version"
-									or item.tag and "tag"
-									or item.commit and "commit"
-									or item.branch and "branch"
-									or nil,
-								commit = nil,
-								branch = nil,
-								tag = nil,
-								nixpkgs_version = nil,
-								sha256 = nil,
-								fetched_at = nil,
-							},
-						}
-
-						local repo_key = owner .. "/" .. repo
-						repo_index[repo_key] = {
-							owner = owner,
-							repo = repo,
-							url = url,
-						}
-
-						table.insert(plugins, plugin_info)
-						print(string.format("    Found URL-only plugin: %s (%s)", normalized, url))
-					end
-				else
+				local normalized = owner and repo and (owner .. "/" .. repo)
+				if skip then
+					print("    Skipping optional URL plugin: " .. item.url)
+				elseif not normalized then
 					print(string.format("    Warning: could not parse URL-only spec: %s", item.url))
+				elseif seen[normalized] then
+					attribute_existing(normalized, item)
+				else
+					seen[normalized] = true
+					local plugin_info = new_plugin_info(normalized, owner, repo, item)
+					plugin_info.source_url = url
+					add_plugin(plugin_info, url)
+					print(string.format("    Found URL-only plugin: %s (%s)", normalized, url))
 				end
 			end
-			::continue::
+
+			if type(item.dependencies) == "table" then
+				for _, dep in ipairs(item.dependencies) do
+					add_spec(dep, true)
+				end
+			elseif type(item.dependencies) == "string" then
+				add_spec(item.dependencies, true)
+			end
+		end
+
+		for _, item in ipairs(result) do
+			add_spec(item, false)
 		end
 
 		return plugins
@@ -1570,6 +1578,7 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 					"dependencies",
 					"multiModule",
 					"source_file",
+					"extra_sources",
 					"is_core",
 					"event",
 					"cmd",

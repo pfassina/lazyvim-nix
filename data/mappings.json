@@ -52,5 +52,10 @@
   "tpope/vim-dadbod": "vim-dadbod",
   "kristijanhusak/vim-dadbod-completion": "vim-dadbod-completion",
   "kristijanhusak/vim-dadbod-ui": "vim-dadbod-ui",
-  "dstein64/vim-startuptime": "vim-startuptime"
+  "dstein64/vim-startuptime": "vim-startuptime",
+  "hrsh7th/cmp-buffer": "cmp-buffer",
+  "hrsh7th/cmp-nvim-lsp": "cmp-nvim-lsp",
+  "hrsh7th/cmp-path": "cmp-path",
+  "L3MON4D3/LuaSnip": "luasnip",
+  "rafamadriz/friendly-snippets": "friendly-snippets"
 }
