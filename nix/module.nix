@@ -150,10 +150,11 @@ let
           end
         end
         for _, group in ipairs({
-    ${lib.concatMapStrings (c: "      { name = \"${c.name}\", label = \"${c.label}\", value = \"${c.value}\", built = \"${c.extra}\", options = {\n${lib.concatMapStrings (o: "        { extra = \"${o.extra}\", option = \"${extraOptionPath o.extra}\" },\n") c.options}      } },\n") chosenDefaultExtras}    }) do
+    ${lib.concatMapStrings (c: "      { name = \"${c.name}\", label = \"${c.label}\", value = \"${c.value}\", built = \"${c.extra}\", options = {\n${lib.concatMapStrings (o: "        { extra = \"${o.extra}\", option = \"${extraOptionPath o.extra}\", nix = ${lib.boolToString (builtins.elem o.extra enabledExtraNames)} },\n") c.options}      } },\n") chosenDefaultExtras}    }) do
           vim.g["lazyvim_" .. group.name] = group.value
           for _, o in ipairs(group.options) do
-            if o.extra ~= group.built and picked["lazyvim.plugins.extras." .. o.extra] then
+            -- Options already enabled in Nix are a Nix choice, not a conflict
+            if o.extra ~= group.built and not o.nix and picked["lazyvim.plugins.extras." .. o.extra] then
               vim.notify(
                 ("`%s` was enabled with :LazyExtras, but lazyvim-nix builds `%s` for the %s.\nSet `%s = true` in your Nix config to use it."):format(
                   o.extra, group.built, group.label, o.option

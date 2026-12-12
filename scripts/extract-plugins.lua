@@ -1506,8 +1506,6 @@ function ExtractLazyVimPlugins(lazyvim_path, output_file, version, commit, opts)
 		else
 			local handle = io.popen("find '" .. extras_path .. "' -name '*.lua' -type f 2>/dev/null")
 			if not handle then
-				stdout_pipe:close()
-				stderr_pipe:close()
 				print("Warning: Could not scan extras directory: " .. extras_path)
 			else
 				for line in handle:lines() do
