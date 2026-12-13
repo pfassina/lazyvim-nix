@@ -202,7 +202,12 @@ Besides `config/` and `plugins/` (also accepted under a `lua/` prefix), the foll
 
 #### Pinning your own plugins with `lazy-lock.json`
 
-Plugins you add in `plugins/*.lua` that are not part of LazyVim core or its extras resolve from `nixpkgs` by default, so they only change with `nix flake update`. To pin and update them independently, put lazy.nvim's `lazy-lock.json` at the root of `configFiles`:
+Plugins you add in `plugins/*.lua` that are not provided by LazyVim core or your enabled extras are installed like this:
+
+- **Found in nixpkgs:** they come from the Nix store, pinned by your `nixpkgs` input, instead of being cloned by lazy.nvim. `:Lazy update` no longer updates them; they change with `nix flake update`.
+- **Not in nixpkgs and not locked:** lazy.nvim clones and updates them as before.
+
+To pin and update them independently of `nixpkgs`, put lazy.nvim's `lazy-lock.json` at the root of `configFiles`:
 
 ```json
 {
@@ -246,7 +251,7 @@ nix flake update          # Update to latest LazyVim
 home-manager switch       # Apply changes
 ```
 
-Your own plugins pinned in `lazy-lock.json` are updated separately, see [Pinning your own plugins](#pinning-your-own-plugins-with-lazy-lockjson).
+Your own plugins found in nixpkgs update with `nix flake update` too, not with `:Lazy update`. Those pinned in `lazy-lock.json` are updated separately, see [Pinning your own plugins](#pinning-your-own-plugins-with-lazy-lockjson).
 
 ## Acknowledgments
 
