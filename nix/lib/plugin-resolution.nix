@@ -103,8 +103,11 @@ let
             repoName
           else null;
 
-          # Pattern 4: owner/name -> name (convert dashes to underscores)
-          pattern4 = lib.replaceStrings ["-" "."] ["_" "_"] repoName;
+          # Pattern 4: owner/name -> name as is when nixpkgs has it (e.g.
+          # tpope/vim-fugitive -> vim-fugitive), else dashes to underscores
+          pattern4 =
+            if pkgs.vimPlugins ? ${repoName} then repoName
+            else lib.replaceStrings ["-" "."] ["_" "_"] repoName;
 
           # Try patterns in order of preference
           nixName =

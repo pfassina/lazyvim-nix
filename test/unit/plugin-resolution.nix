@@ -65,6 +65,11 @@ in {
     (resolvePluginName "owner/some-plugin")
     "some_plugin";
 
+  test-resolve-fallback-keeps-nixpkgs-name = testLib.testEval
+    "resolve-fallback-keeps-nixpkgs-name"
+    (resolvePluginName "tpope/vim-fugitive")
+    "vim-fugitive";
+
   test-resolve-name-without-owner = testLib.testEval
     "resolve-name-without-owner"
     (resolvePluginName "single-plugin")
