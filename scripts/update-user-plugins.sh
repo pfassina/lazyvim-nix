@@ -4,7 +4,7 @@ set -euo pipefail
 # Update lazy-lock.json for user plugins in a lazyvim-nix configFiles directory.
 #
 # The Nix equivalent of lazy.nvim's `:Lazy update` for plugins that are not
-# part of LazyVim core or extras: for each plugin found in plugins/*.lua or
+# part of LazyVim core: for each plugin found in plugins/*.lua or
 # lua/plugins/*.lua, fetch the latest commit of its branch and record it in
 # <configDir>/lazy-lock.json (lazy.nvim's format, so the file stays usable
 # outside Nix).
@@ -15,7 +15,7 @@ set -euo pipefail
 #           always added.
 #
 # Environment:
-#   LAZYVIM_PLUGINS_JSON  path to data/plugins.json (LazyVim plugins to skip)
+#   LAZYVIM_PLUGINS_JSON  path to data/plugins.json (LazyVim core plugins to skip)
 
 usage() {
   echo "Usage: $(basename "$0") <configDir> [plugin...]" >&2
@@ -57,13 +57,18 @@ mapfile -t scanned < <(
     | tr -d '"' | sort -u
 )
 
-mapfile -t lazyvim_plugins < <(jq -r '.plugins[].name' "$PLUGINS_JSON" | sort -u)
+# Only core plugins are skipped: which extras are enabled is not known here.
+# A plugin of an unused extra can be locked; the module ignores lock entries
+# of plugins that an enabled extra provides, which keep LazyVim's pin.
+mapfile -t lazyvim_plugins < <(
+  jq -r '.plugins[] | select(.is_core == true) | .name' "$PLUGINS_JSON" | sort -u
+)
 mapfile -t user_plugins < <(
   comm -23 <(printf '%s\n' "${scanned[@]}") <(printf '%s\n' "${lazyvim_plugins[@]}")
 )
 
 if [[ ${#user_plugins[@]} -eq 0 || -z "${user_plugins[0]}" ]]; then
-  echo "No user plugins found outside LazyVim core/extras"
+  echo "No user plugins found outside LazyVim core"
   exit 0
 fi
 
