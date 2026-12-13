@@ -58,6 +58,13 @@ let
 
   inherit (depsLib) systemPackages;
 
+  # The same library over the real generated data/dependencies.json
+  realSystemPackages = (import ../../nix/lib/dependencies.nix {
+    inherit lib pkgs;
+    dependencies = lib.importJSON ../../data/dependencies.json;
+    ignoreBuildNotifications = true;
+  }).systemPackages;
+
   baseCfg = {
     enable = true;
     installCoreDependencies = false;
@@ -148,4 +155,15 @@ in {
       extras.lang.go.installRuntimeDependencies = true;
     }) [ "lang.go" ]))))
     1;
+
+  # Generated data: lang.nix installs its LSP server, conform formatter and
+  # nvim-lint linter
+  test-real-data-lang-nix-tools = testLib.testEval
+    "real-data-lang-nix-tools"
+    (lib.sort lib.lessThan (namesOf (realSystemPackages {
+      enable = true;
+      installCoreDependencies = false;
+      extras.lang.nix.installDependencies = true;
+    } [ "lang.nix" ])))
+    [ "nil" "nixfmt" "statix" ];
 }

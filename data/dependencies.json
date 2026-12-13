@@ -35,36 +35,6 @@
       {
         "name": "delta",
         "nixpkg": "delta"
-      },
-      {
-        "name": "jump1"
-      },
-      {
-        "name": "ignore_current_line"
-      },
-      {
-        "name": "has"
-      }
-    ],
-    "editor.inc-rename": [
-      {
-        "name": "inc_rename"
-      },
-      {
-        "name": "expr"
-      },
-      {
-        "name": "has"
-      }
-    ],
-    "editor.snacks_picker": [
-      {
-        "name": "has"
-      }
-    ],
-    "editor.telescope": [
-      {
-        "name": "reuse_win"
       }
     ],
     "formatting.black": [
@@ -97,7 +67,17 @@
         ]
       }
     ],
+    "lang.angular": [
+      {
+        "name": "angularls",
+        "nixpkg": "angular-language-server"
+      }
+    ],
     "lang.ansible": [
+      {
+        "name": "ansiblels",
+        "nixpkg": "ansible-language-server"
+      },
       {
         "name": "ansible-lint",
         "nixpkg": "ansible-lint",
@@ -124,17 +104,8 @@
     ],
     "lang.cmake": [
       {
-        "name": "cmakelang",
-        "nixpkg": "python3Packages.cmakelang",
-        "runtime_dependencies": [
-          {
-            "name": "python3",
-            "nixpkg": "python3"
-          },
-          {
-            "name": "pip"
-          }
-        ]
+        "name": "neocmake",
+        "nixpkg": "neocmakelsp"
       },
       {
         "name": "cmakelint",
@@ -148,9 +119,40 @@
             "name": "pip"
           }
         ]
+      },
+      {
+        "name": "cmakelang",
+        "nixpkg": "python3Packages.cmakelang",
+        "runtime_dependencies": [
+          {
+            "name": "python3",
+            "nixpkg": "python3"
+          },
+          {
+            "name": "pip"
+          }
+        ]
+      }
+    ],
+    "lang.dart": [
+      {
+        "name": "dartls",
+        "nixpkg": "dart"
+      },
+      {
+        "name": "dart_format",
+        "nixpkg": "dart"
       }
     ],
     "lang.docker": [
+      {
+        "name": "dockerls",
+        "nixpkg": "dockerfile-language-server"
+      },
+      {
+        "name": "docker_compose_language_service",
+        "nixpkg": "docker-compose-language-service"
+      },
       {
         "name": "hadolint",
         "nixpkg": "hadolint"
@@ -168,6 +170,10 @@
         ]
       },
       {
+        "name": "omnisharp",
+        "nixpkg": "omnisharp-roslyn"
+      },
+      {
         "name": "csharpier",
         "nixpkg": "csharpier",
         "runtime_dependencies": [
@@ -178,10 +184,6 @@
         ]
       },
       {
-        "name": "netcoredbg",
-        "nixpkg": "netcoredbg"
-      },
-      {
         "name": "fantomas",
         "nixpkg": "fantomas",
         "runtime_dependencies": [
@@ -190,9 +192,27 @@
             "nixpkg": "dotnet-sdk"
           }
         ]
+      },
+      {
+        "name": "netcoredbg",
+        "nixpkg": "netcoredbg"
+      }
+    ],
+    "lang.elixir": [
+      {
+        "name": "elixirls",
+        "nixpkg": "elixir-ls"
       }
     ],
     "lang.elm": [
+      {
+        "name": "elmls",
+        "nixpkg": "elmPackages.elm-language-server"
+      },
+      {
+        "name": "elm_format",
+        "nixpkg": "elmPackages.elm-format"
+      },
       {
         "name": "elm-format",
         "nixpkg": "elmPackages.elm-format",
@@ -205,6 +225,11 @@
             "name": "npm"
           }
         ]
+      }
+    ],
+    "lang.erlang": [
+      {
+        "name": "erlangls"
       }
     ],
     "lang.gleam": [
@@ -243,6 +268,10 @@
             "nixpkg": "go"
           }
         ]
+      },
+      {
+        "name": "golangcilint",
+        "nixpkg": "golangci-lint"
       },
       {
         "name": "gomodifytags",
@@ -285,20 +314,36 @@
         "nixpkg": "haskell-language-server"
       },
       {
-        "name": "haskell-debug-adapter"
+        "name": "fourmolu",
+        "nixpkg": "fourmolu"
+      },
+      {
+        "name": "cabal_fmt",
+        "nixpkg": "haskellPackages.cabal-fmt"
       },
       {
         "name": "hlint",
         "nixpkg": "hlint"
+      },
+      {
+        "name": "haskell-debug-adapter"
       }
     ],
     "lang.helm": [
+      {
+        "name": "helm_ls",
+        "nixpkg": "helm-ls"
+      },
       {
         "name": "helm",
         "nixpkg": "kubernetes-helm"
       }
     ],
     "lang.java": [
+      {
+        "name": "jdtls",
+        "nixpkg": "jdt-language-server"
+      },
       {
         "name": "java-debug-adapter"
       },
@@ -312,13 +357,39 @@
         "nixpkg": "vscode-langservers-extracted"
       }
     ],
+    "lang.julia": [
+      {
+        "name": "julials"
+      }
+    ],
     "lang.kotlin": [
+      {
+        "name": "kotlin_language_server",
+        "nixpkg": "kotlin-language-server"
+      },
       {
         "name": "ktlint",
         "nixpkg": "ktlint"
       }
     ],
     "lang.markdown": [
+      {
+        "name": "marksman",
+        "nixpkg": "marksman"
+      },
+      {
+        "name": "prettier",
+        "nixpkg": "prettier",
+        "runtime_dependencies": [
+          {
+            "name": "nodejs",
+            "nixpkg": "nodejs"
+          },
+          {
+            "name": "npm"
+          }
+        ]
+      },
       {
         "name": "markdownlint-cli2",
         "nixpkg": "markdownlint-cli2",
@@ -346,15 +417,55 @@
         ]
       }
     ],
-    "lang.php": [
+    "lang.nix": [
       {
-        "name": "phpcs"
+        "name": "nil_ls",
+        "nixpkg": "nil"
       },
       {
-        "name": "php-cs-fixer"
+        "name": "nixfmt",
+        "nixpkg": "nixfmt"
+      },
+      {
+        "name": "statix",
+        "nixpkg": "statix",
+        "runtime_dependencies": [
+          {
+            "name": "cargo",
+            "nixpkg": "cargo"
+          },
+          {
+            "name": "rustc",
+            "nixpkg": "rustc"
+          }
+        ]
+      }
+    ],
+    "lang.ocaml": [
+      {
+        "name": "ocamllsp",
+        "nixpkg": "ocamlPackages.ocaml-lsp"
+      }
+    ],
+    "lang.php": [
+      {
+        "name": "php_cs_fixer",
+        "nixpkg": "phpPackages.php-cs-fixer"
+      },
+      {
+        "name": "phpcs",
+        "nixpkg": "phpPackages.php-codesniffer"
+      },
+      {
+        "name": "php-cs-fixer",
+        "nixpkg": "phpPackages.php-cs-fixer"
       }
     ],
     "lang.prisma": [
+      {
+        "name": "prismals",
+        "nixpkg": "prisma-language-server"
+      },
       {
         "name": "prisma"
       }
@@ -363,6 +474,11 @@
       {
         "name": "ruff",
         "nixpkg": "python3Packages.ruff"
+      }
+    ],
+    "lang.r": [
+      {
+        "name": "r_language_server"
       }
     ],
     "lang.rego": [
@@ -375,12 +491,37 @@
             "nixpkg": "go"
           }
         ]
+      },
+      {
+        "name": "regal",
+        "nixpkg": "regal"
       }
     ],
     "lang.ruby": [
       {
+        "name": "ruby_lsp",
+        "nixpkg": "ruby-lsp"
+      },
+      {
+        "name": "rubocop",
+        "nixpkg": "rubocop",
+        "runtime_dependencies": [
+          {
+            "name": "ruby",
+            "nixpkg": "ruby"
+          },
+          {
+            "name": "gem"
+          }
+        ]
+      },
+      {
+        "name": "erb_format",
+        "nixpkg": "rubyPackages.erb-formatter"
+      },
+      {
         "name": "erb-formatter",
-        "nixpkg": "rubyPackages.erb_formatter",
+        "nixpkg": "rubyPackages.erb-formatter",
         "runtime_dependencies": [
           {
             "name": "ruby",
@@ -428,6 +569,15 @@
         ]
       }
     ],
+    "lang.solidity": [
+      {
+        "name": "solidity_ls"
+      },
+      {
+        "name": "forge_fmt",
+        "nixpkg": "foundry"
+      }
+    ],
     "lang.sql": [
       {
         "name": "sqlfluff",
@@ -451,6 +601,10 @@
     ],
     "lang.terraform": [
       {
+        "name": "terraformls",
+        "nixpkg": "terraform-ls"
+      },
+      {
         "name": "terraform",
         "nixpkg": "terraform"
       },
@@ -462,11 +616,16 @@
     "lang.tex": [
       {
         "name": "pplatex"
+      },
+      {
+        "name": "texlab",
+        "nixpkg": "texlab"
       }
     ],
     "lang.thrift": [
       {
-        "name": "thriftls"
+        "name": "thriftls",
+        "nixpkg": "thrift-ls"
       }
     ],
     "lang.toml": [
@@ -477,7 +636,7 @@
     ],
     "lang.twig": [
       {
-        "name": "twigcs"
+        "name": "twiggy_language_server"
       },
       {
         "name": "twig-cs-fixer",
@@ -490,6 +649,9 @@
             "name": "composer"
           }
         ]
+      },
+      {
+        "name": "twigcs"
       }
     ],
     "lang.typescript": [
@@ -527,9 +689,6 @@
         ]
       },
       {
-        "name": "diagnostic"
-      },
-      {
         "name": "oxfmt",
         "nixpkg": "oxfmt",
         "runtime_dependencies": [
@@ -545,8 +704,8 @@
     ],
     "lang.typescript.tsc": [
       {
-        "name": "tsgo",
-        "nixpkg": "typescript-go",
+        "name": "tsc",
+        "nixpkg": "typescript",
         "runtime_dependencies": [
           {
             "name": "nodejs",
@@ -577,11 +736,41 @@
       {
         "name": "tinymist",
         "nixpkg": "tinymist"
+      },
+      {
+        "name": "typstyle",
+        "nixpkg": "typstyle"
+      }
+    ],
+    "lang.vue": [
+      {
+        "name": "vue_ls",
+        "nixpkg": "vue-language-server"
+      },
+      {
+        "name": "vtsls",
+        "nixpkg": "vtsls",
+        "runtime_dependencies": [
+          {
+            "name": "nodejs",
+            "nixpkg": "nodejs"
+          },
+          {
+            "name": "npm"
+          }
+        ]
+      }
+    ],
+    "lang.yaml": [
+      {
+        "name": "yamlls",
+        "nixpkg": "yaml-language-server"
       }
     ],
     "lang.zig": [
       {
-        "name": "zls"
+        "name": "zls",
+        "nixpkg": "zls"
       }
     ],
     "linting.eslint": [
@@ -591,6 +780,10 @@
       }
     ],
     "util.dot": [
+      {
+        "name": "bashls",
+        "nixpkg": "bash-language-server"
+      },
       {
         "name": "shellcheck",
         "nixpkg": "shellcheck"
@@ -603,7 +796,7 @@
       }
     ]
   },
-  "generated": "2026-12-11 17:50:15",
+  "generated": "2026-12-13 08:00:44",
   "lazyvim_path": "/tmp/nix-shell.Drw0Kg/tmp.IRscWGdjJC/LazyVim",
   "mason_path": "/home/runner/work/lazyvim-nix/lazyvim-nix/tmp/update-cache/mason-registry"
 }

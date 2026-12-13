@@ -6,6 +6,9 @@
 local extras_scan = require("lib.extras_scan")
 local verify_enabled = os.getenv("VERIFY_NIXPKGS_PACKAGES") == "1"
 
+-- Bump when the tool extraction rules change, to invalidate cached tool lists
+local TOOLS_CACHE_VERSION = "v2"
+
 local function read_file(path)
     local file = io.open(path, "r")
     if not file then
@@ -27,11 +30,13 @@ local EXCLUDED_IDENTIFIERS = {
     "ron", "rst", "ruby", "rust", "scala", "scss", "sql", "svelte", "thrift", "toml", "tsx",
     "typescript", "typst", "vim", "vimdoc", "vue", "xml", "yaml", "zig", "twig", "solidity",
 
-    -- LSP server names (these are configured, not system deps)
-    "angularls", "ansiblels", "bashls", "dartls", "dockerls", "elixirls", "elmls", "erlangls",
-    "julials", "kotlin_language_server", "nil_ls", "ocamllsp", "prismals", "r_language_server",
-    "ruby_lsp", "solidity_ls", "terraformls", "tsserver", "vue_ls", "yamlls", "bacon_ls",
-    "twiggy_language_server", "jdtls", "phpactor", "marksman", "texlab", "helm_ls", "neocmake",
+    -- Not installed for an extra: alternatives LazyVim only enables for a
+    -- non-default vim.g.lazyvim_* choice (add them to extraPackages when you
+    -- pick one), tools whose nixpkgs package is unfree (it would fail to
+    -- evaluate without allowUnfree), and names that are not executables
+    "solargraph", "standardrb", "phpactor", "bacon_ls", "ruff_lsp",
+    "intelephense", "packer_fmt", "terraform_fmt", "terraform_validate",
+    "credo",
 
     -- Configuration keys and internal identifiers
     "FileType", "RUFF_TRACE", "arguments", "before_init", "buf_name", "capabilities", "chrome",
@@ -164,15 +169,64 @@ local function extract_executables_from_content(content, relative_path)
     return unique_executables
 end
 
+-- Split a Lua table constructor "{...}" into its top-level entries. Nested
+-- tables are replaced by placeholders first, so keys inside them (keys, settings,
+-- ...) are never mistaken for entries. Returns `named` ({ key, body } for
+-- `key = { ... }` entries) and `bodies` (every top-level nested table, keyed or not).
+local function table_entries(block)
+    local bodies = {}
+    local flat = block:sub(2, -2):gsub("%b{}", function(body)
+        table.insert(bodies, body)
+        return "{#" .. #bodies .. "}"
+    end)
+
+    local named = {}
+    for key, index in flat:gmatch("([%a_][%w_]*)%s*=%s*{#(%d+)}") do
+        table.insert(named, { key = key, body = bodies[tonumber(index)] })
+    end
+    return named, bodies, flat
+end
+
+-- Tool names in conform's formatters_by_ft / nvim-lint's linters_by_ft:
+-- the positional strings of each filetype list, not option values such as
+-- `lsp_format = "prefer"` or bracketed filetype keys such as ["markdown.mdx"]
+local function extract_by_ft_tools(block)
+    local tools = {}
+    local _, bodies = table_entries(block)
+    for _, list in ipairs(bodies) do
+        local _, _, flat = table_entries(list)
+        flat = flat:gsub('[%a_][%w_]*%s*=%s*"[^"]*"', "")
+        for tool in flat:gmatch('"([^"]+)"') do
+            table.insert(tools, tool)
+        end
+    end
+    return tools
+end
+
 -- Extract configured tools (LSP servers, formatters, etc.) from file content
 local function extract_configured_tools(file_content)
     local tools = {}
 
-    -- Extract LSP servers from opts.servers
-    for servers_block in file_content:gmatch('servers%s*=%s*{([^}]*)}') do
-        for server_name in servers_block:gmatch('([%w_%-]+)%s*=') do
-            if not should_exclude_tool(server_name) then
-                table.insert(tools, server_name)
+    -- LSP servers: the top-level keys of nvim-lspconfig's `servers` table.
+    -- Servers LazyVim turns off with a literal `enabled = false` (e.g.
+    -- rust_analyzer, which rustaceanvim starts itself) are skipped.
+    for servers_block in file_content:gmatch("servers%s*=%s*(%b{})") do
+        for _, server in ipairs(table_entries(servers_block)) do
+            local _, _, settings = table_entries(server.body)
+            local disabled = settings:match("enabled%s*=%s*false") ~= nil
+            if not disabled and not should_exclude_tool(server.key) then
+                table.insert(tools, server.key)
+            end
+        end
+    end
+
+    -- Formatters (conform.nvim) and linters (nvim-lint)
+    for _, field in ipairs({ "formatters_by_ft", "linters_by_ft" }) do
+        for block in file_content:gmatch(field .. "%s*=%s*(%b{})") do
+            for _, tool in ipairs(extract_by_ft_tools(block)) do
+                if not should_exclude_tool(tool) then
+                    table.insert(tools, tool)
+                end
             end
         end
     end
@@ -208,9 +262,13 @@ local function extract_extra_dependencies(lazyvim_path, extras_entries, cache_op
         local extra_name = entry.module
         local file_content = entry.content
 
+        -- Cached tool lists are keyed by file hash and extractor version, so
+        -- a change to the extraction rules re-scans every extra
+        local cache_key = entry.hash and (entry.hash .. "-" .. TOOLS_CACHE_VERSION)
+
         local cached = nil
-        if cache_ops and entry.hash and cache_ops.get_tools then
-            cached = cache_ops.get_tools(entry.hash)
+        if cache_ops and cache_key and cache_ops.get_tools then
+            cached = cache_ops.get_tools(cache_key)
         end
 
         if cached then
@@ -246,8 +304,8 @@ local function extract_extra_dependencies(lazyvim_path, extras_entries, cache_op
                         relative_path,
                         preview:sub(1, 60) .. (preview:len() > 60 and "..." or "")))
 
-                    if cache_ops and entry.hash and cache_ops.store_tools then
-                        cache_ops.store_tools(entry.hash, unique_tools)
+                    if cache_ops and cache_key and cache_ops.store_tools then
+                        cache_ops.store_tools(cache_key, unique_tools)
                     end
                 end
             end
@@ -438,9 +496,54 @@ local function resolve_package_name(dep_name)
         biome = "biome",
         oxlint = "oxlint",
         oxfmt = "oxfmt",
-        tsgo = "typescript-go",
+        tsgo = "typescript",  -- typescript-go was renamed to typescript (7.x)
+        tsc = "typescript",
         tsgolint = "tsgolint",
         vtsls = "vtsls",
+
+        -- LSP servers, keyed by their nvim-lspconfig name
+        angularls = "angular-language-server",
+        ansiblels = "ansible-language-server",
+        bashls = "bash-language-server",
+        dartls = "dart",
+        docker_compose_language_service = "docker-compose-language-service",
+        dockerls = "dockerfile-language-server",
+        elixirls = "elixir-ls",
+        elmls = "elmPackages.elm-language-server",
+        helm_ls = "helm-ls",
+        jdtls = "jdt-language-server",
+        kotlin_language_server = "kotlin-language-server",
+        marksman = "marksman",
+        neocmake = "neocmakelsp",
+        nil_ls = "nil",
+        ocamllsp = "ocamlPackages.ocaml-lsp",
+        omnisharp = "omnisharp-roslyn",
+        prismals = "prisma-language-server",
+        regal = "regal",
+        ruby_lsp = "ruby-lsp",
+        rubocop = "rubocop",
+        terraformls = "terraform-ls",
+        texlab = "texlab",
+        thriftls = "thrift-ls",
+        vue_ls = "vue-language-server",
+        yamlls = "yaml-language-server",
+        zls = "zls",
+
+        -- Formatters (conform.nvim) and linters (nvim-lint), keyed by their
+        -- conform/nvim-lint name
+        cabal_fmt = "haskellPackages.cabal-fmt",
+        dart_format = "dart",
+        elm_format = "elmPackages.elm-format",
+        erb_format = "rubyPackages.erb-formatter",
+        forge_fmt = "foundry",
+        fourmolu = "fourmolu",
+        golangcilint = "golangci-lint",
+        nixfmt = "nixfmt",
+        php_cs_fixer = "phpPackages.php-cs-fixer",
+        ["php-cs-fixer"] = "phpPackages.php-cs-fixer",
+        phpcs = "phpPackages.php-codesniffer",
+        statix = "statix",
+        typstyle = "typstyle",
 
         -- Debug adapters
         codelldb = "vscode-extensions.vadimcn.vscode-lldb",
@@ -507,7 +610,7 @@ local function resolve_package_name(dep_name)
 
     -- Strategy 6: Ruby gems (be conservative)
     local ruby_tools = {
-        ["erb-formatter"] = "erb_formatter"
+        ["erb-formatter"] = "erb-formatter"
     }
     for tool, nixpkg_name in pairs(ruby_tools) do
         if dep_name == tool then
