@@ -200,6 +200,32 @@ Besides `config/` and `plugins/` (also accepted under a `lua/` prefix), the foll
 
 **Note:** You can mix `configFiles` with inline `config` and `plugins` options, but you cannot configure the same file in both places. For example, if `configFiles` contains `config/keymaps.lua`, you cannot also set `config.keymaps`.
 
+#### Pinning your own plugins with `lazy-lock.json`
+
+Plugins you add in `plugins/*.lua` that are not provided by LazyVim core or your enabled extras are installed like this:
+
+- **Found in nixpkgs:** they come from the Nix store, pinned by your `nixpkgs` input, instead of being cloned by lazy.nvim. `:Lazy update` no longer updates them; they change with `nix flake update`.
+- **Not in nixpkgs and not locked:** lazy.nvim clones and updates them as before.
+
+To pin and update them independently of `nixpkgs`, put lazy.nvim's `lazy-lock.json` at the root of `configFiles`:
+
+```json
+{
+  "vim-fugitive": { "branch": "master", "commit": "3b753cf8c6a4dcde6edee8827d464ba9b8c4a6f0" }
+}
+```
+
+With `pluginSource = "latest"` (the default), locked plugins are built from the recorded commit. With `pluginSource = "nixpkgs"`, the nixpkgs package is used and the lock is only a fallback for plugins nixpkgs lacks. Plugins without a lock entry keep resolving from nixpkgs. Plugins that LazyVim itself manages keep LazyVim's pin.
+
+Since `:Lazy update` cannot write under Nix, update the lock with the bundled app, the equivalent of `:Lazy update` for your plugins:
+
+```bash
+nix run github:pfassina/lazyvim-nix#update-user-plugins -- ./my-lazyvim-config            # all
+nix run github:pfassina/lazyvim-nix#update-user-plugins -- ./my-lazyvim-config vim-fugitive # selected
+```
+
+It follows each plugin's locked branch (or the remote default branch for new entries) and keeps the lazy.nvim file format, so an existing `lazy-lock.json` can be reused as is.
+
 ## Key Features
 
 - 🚀 **Always up-to-date** - Automatically tracks LazyVim releases with latest plugin versions
@@ -224,6 +250,8 @@ Besides `config/` and `plugins/` (also accepted under a `lua/` prefix), the foll
 nix flake update          # Update to latest LazyVim
 home-manager switch       # Apply changes
 ```
+
+Your own plugins found in nixpkgs update with `nix flake update` too, not with `:Lazy update`. Those pinned in `lazy-lock.json` are updated separately, see [Pinning your own plugins](#pinning-your-own-plugins-with-lazy-lockjson).
 
 ## Acknowledgments
 
