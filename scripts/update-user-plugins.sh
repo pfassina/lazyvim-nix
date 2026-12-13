@@ -33,6 +33,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGINS_JSON="${LAZYVIM_PLUGINS_JSON:-$SCRIPT_DIR/../data/plugins.json}"
 LOCK_FILE="$CONFIG_DIR/lazy-lock.json"
 
+# Scanned names are not always public GitHub repos (typos, private repos,
+# strings like "Find/Replace" in a keymap desc). Fail those lookups instead
+# of blocking on a git credential prompt.
+export GIT_TERMINAL_PROMPT=0
+
 [[ -d "$CONFIG_DIR" ]] || { echo "error: not a directory: $CONFIG_DIR" >&2; exit 1; }
 [[ -f "$PLUGINS_JSON" ]] || { echo "error: plugins.json not found: $PLUGINS_JSON" >&2; exit 1; }
 
@@ -95,14 +100,14 @@ for name in "${user_plugins[@]}"; do
   branch="$(jq -r --arg k "$repo" '.[$k].branch // empty' <<<"$lock")"
   if [[ -z "$branch" ]]; then
     branch="$(git ls-remote --symref "$url" HEAD 2>/dev/null \
-      | awk '/^ref:/ { sub("refs/heads/", "", $2); print $2; exit }')"
+      | awk '/^ref:/ { sub("refs/heads/", "", $2); print $2; exit }' || true)"
   fi
   if [[ -z "$branch" ]]; then
     echo "warning: $name: cannot determine default branch, skipped" >&2
     continue
   fi
 
-  commit="$(git ls-remote "$url" "refs/heads/$branch" 2>/dev/null | cut -f1)"
+  commit="$(git ls-remote "$url" "refs/heads/$branch" 2>/dev/null | cut -f1 || true)"
   if [[ -z "$commit" ]]; then
     echo "warning: $name: branch '$branch' not found, skipped" >&2
     continue
