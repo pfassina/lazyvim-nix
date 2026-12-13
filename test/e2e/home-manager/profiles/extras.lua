@@ -6,6 +6,11 @@ return function(t)
     t.eq("default " .. group, d and d.name, want)
   end
 
+  -- installDependencies puts the extra's LSP server, formatter and linter on PATH
+  for _, tool in ipairs({ "nil", "nixfmt", "statix" }) do
+    t.eq(tool .. " executable (lang.nix installDependencies)", vim.fn.executable(tool), 1)
+  end
+
   -- programs.lazyvim.config.options
   t.eq("relativenumber (config.options)", vim.o.relativenumber, false)
 
