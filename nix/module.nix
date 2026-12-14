@@ -477,5 +477,20 @@ in {
         '';
       };
     };
+
+    # vim.loader (enabled by lazy.nvim) keys bytecode by the symlink path and
+    # validates it with (size, mtime) of the resolved target only. Every
+    # /nix/store file has mtime 1, so a rebuilt Lua file of the same byte
+    # length (e.g. different store hashes) is served from stale bytecode.
+    # Drop the cached *.luac files on every switch. The luac/ directory itself
+    # must stay: vim.loader creates it once at startup and writes cache files
+    # without mkdir, so removing it would break a running Neovim.
+    home.activation.lazyvimClearLuacCache = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+      lazyvim_luac_dir="''${XDG_CACHE_HOME:-${config.xdg.cacheHome}}/${cfg.appName}/luac"
+      if [ -d "$lazyvim_luac_dir" ]; then
+        run ${pkgs.findutils}/bin/find "$lazyvim_luac_dir" -maxdepth 1 -type f -name '*.luac' -delete
+      fi
+      unset lazyvim_luac_dir
+    '';
   };
 }
