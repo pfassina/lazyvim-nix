@@ -13,11 +13,26 @@
     flake-utils.lib.eachSystem supportedSystems (system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
+
+        # Update lazy-lock.json for user plugins in a configFiles directory
+        updateUserPlugins = pkgs.writeShellApplication {
+          name = "update-user-plugins";
+          runtimeInputs = with pkgs; [ git jq coreutils findutils gnugrep gawk ];
+          runtimeEnv.LAZYVIM_PLUGINS_JSON = "${./data/plugins.json}";
+          text = builtins.readFile ./scripts/update-user-plugins.sh;
+        };
       in
       {
         packages.default = pkgs.writeShellScriptBin "lazyvim-update" ''
           ${pkgs.bash}/bin/bash ${./scripts/update-plugins.sh}
         '';
+
+        packages.update-user-plugins = updateUserPlugins;
+
+        apps.update-user-plugins = {
+          type = "app";
+          program = "${updateUserPlugins}/bin/update-user-plugins";
+        };
 
         devShells.default = pkgs.mkShell {
           buildInputs = with pkgs; [

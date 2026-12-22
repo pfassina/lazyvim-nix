@@ -40,15 +40,22 @@ let
       # Use source_url from plugin spec when available (e.g., Codeberg-hosted plugins)
       fetchUrl = pluginSpec.source_url or "https://github.com/${owner}/${repo}";
 
+      # A full commit sha pins fetchGit by rev (pure-eval safe without a hash)
+      isCommitSha = builtins.match "[0-9a-f]{40}" rev != null;
+      branch = versionInfo.branch or null;
+
       # For latest/HEAD, use fetchGit which doesn't require a hash
       # For pinned versions with sha256, use fetchgit (content-addressed, immune to GitHub tarball regeneration)
       src = if rev == "HEAD" || sha256 == null then
         builtins.fetchGit ({
           url = fetchUrl;
           shallow = true;
-        } // lib.optionalAttrs (rev != "HEAD") {
-          ref = rev;
-        })
+        } // (
+          if isCommitSha then
+            { inherit rev; }
+            // (if branch != null then { ref = branch; } else { allRefs = true; })
+          else lib.optionalAttrs (rev != "HEAD") { ref = rev; }
+        ))
       else
         pkgs.fetchgit {
           url = fetchUrl;
@@ -96,8 +103,11 @@ let
             repoName
           else null;
 
-          # Pattern 4: owner/name -> name (convert dashes to underscores)
-          pattern4 = lib.replaceStrings ["-" "."] ["_" "_"] repoName;
+          # Pattern 4: owner/name -> name as is when nixpkgs has it (e.g.
+          # tpope/vim-fugitive -> vim-fugitive), else dashes to underscores
+          pattern4 =
+            if pkgs.vimPlugins ? ${repoName} then repoName
+            else lib.replaceStrings ["-" "."] ["_" "_"] repoName;
 
           # Try patterns in order of preference
           nixName =
@@ -161,10 +171,15 @@ let
         else targetVersion != null && nixpkgsVersion != null &&
              (targetVersion == nixpkgsVersion || targetVersion == "*");
 
+      # User plugins pinned by lazy-lock.json follow the lock under "latest"
+      userLocked = (pluginSpec.user_plugin or false) && commitVersion != null;
+
       # Decision logic based on strategy
       useNixpkgs =
         if builtins.elem pluginSpec.name self.nativeBuildPlugins && nixPlugin != null then
           true
+        else if userLocked then
+          cfg.pluginSource == "nixpkgs" && nixPlugin != null
         else if cfg.pluginSource == "latest" then
           # Strategy "latest": Follow LazyVim specifications exactly
           # Use nixpkgs only if it matches AND LazyVim doesn't require special handling
@@ -182,7 +197,10 @@ let
             nixPlugin != null;
 
       # Build from source if we need a specific version not in nixpkgs
-      needsSourceBuild = targetVersion != null && !useNixpkgs && versionInfo.sha256 != null;
+      needsSourceBuild = targetVersion != null && !useNixpkgs
+        # Locked user plugins need no sha256: fetchGit is pinned by the commit.
+        # Under "nixpkgs" this only triggers when nixpkgs lacks the plugin.
+        && (versionInfo.sha256 or null != null || userLocked);
 
       # Build source plugin with the target version
       sourcePlugin = if needsSourceBuild then
