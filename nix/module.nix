@@ -247,15 +247,21 @@ let
   # Generate extras import statements
   extrasImportSpecs = configLib.extrasImportSpecs enabledExtras;
 
-  # Treesitter configuration
-  # Select grammar source based on pluginSource strategy:
-  # - "latest": Build parsers from source to match nvim-treesitter version
-  # - "nixpkgs": Use nixpkgs grammarPlugins (current behavior)
+  # Treesitter parsers must match the queries of the installed nvim-treesitter.
+  # - "latest": build parsers from the manifest of LazyVim's pinned nvim-treesitter
+  # - "nixpkgs": nixpkgs' parsers only fit nixpkgs' nvim-treesitter. When
+  #   nvim-treesitter is built from LazyVim's pin instead (nixpkgs' rev differs),
+  #   build the parsers from that pin's manifest too.
+  treesitterFromNixpkgs =
+    resolvedTreesitterPlugin.outPath == pkgs.vimPlugins.nvim-treesitter.outPath;
+
   treesitterGrammars =
     if cfg.pluginSource == "latest" then
       treesitterLib.treesitterGrammarsFromSource automaticTreesitterParsers
+    else if treesitterFromNixpkgs then
+      treesitterLib.treesitterGrammars automaticTreesitterParsers
     else
-      treesitterLib.treesitterGrammars automaticTreesitterParsers;
+      treesitterLib.treesitterGrammarsForPinnedQueries automaticTreesitterParsers;
 
   # Filter queries to only include languages with installed parsers (plus
   # virtual base directories needed for `; inherits:` resolution). Without
