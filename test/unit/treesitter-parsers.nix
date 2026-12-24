@@ -29,7 +29,8 @@ let
   };
 
   inherit (tsLib) automaticTreesitterParsers expandParserDependencies
-    treesitterGrammars treesitterGrammarsFromSource hasParserManifest;
+    treesitterGrammars treesitterGrammarsFromSource treesitterGrammarsForPinnedQueries
+    hasParserManifest;
 
   baseCfg = {
     enable = true;
@@ -138,6 +139,22 @@ in {
     "treesitter-from-source-missing-parser-throws"
     (builtins.tryEval (treesitterGrammarsFromSource [ "definitely_missing_parser" ])).success
     false;
+
+  # treesitterGrammarsForPinnedQueries ("nixpkgs" strategy, nvim-treesitter
+  # built from LazyVim's pin): manifest parsers are built from source
+  test-pinned-queries-builds-manifest-parser-from-source = testLib.testEval
+    "pinned-queries-builds-manifest-parser-from-source"
+    (builtins.elem (toString (treesitterGrammarsFromSource [ "vim" ]))
+      (map toString (treesitterGrammarsForPinnedQueries [ "vim" ]).paths))
+    true;
+
+  # ... and a parser missing from the manifest falls back to nixpkgs
+  # instead of failing the build
+  test-pinned-queries-missing-parser-falls-back = testLib.testEval
+    "pinned-queries-missing-parser-falls-back"
+    (builtins.tryEval
+      (treesitterGrammarsForPinnedQueries [ "vim" "definitely_missing_parser" ]).drvPath).success
+    true;
 
   # The shipped parser manifest is detected as available
   test-has-parser-manifest = testLib.testEval
