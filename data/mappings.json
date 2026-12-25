@@ -57,5 +57,19 @@
   "hrsh7th/cmp-nvim-lsp": "cmp-nvim-lsp",
   "hrsh7th/cmp-path": "cmp-path",
   "L3MON4D3/LuaSnip": "luasnip",
-  "rafamadriz/friendly-snippets": "friendly-snippets"
+  "rafamadriz/friendly-snippets": "friendly-snippets",
+  "jbyuki/one-small-step-for-vimkind": "one-small-step-for-vimkind",
+  "ibhagwan/fzf-lua": "fzf-lua",
+  "PaterJason/cmp-conjure": "cmp-conjure",
+  "jfpedroza/neotest-elixir": "neotest-elixir",
+  "petertriho/cmp-git": "cmp-git",
+  "fredrikaverpil/neotest-golang": "neotest-golang",
+  "mrcjkb/neotest-haskell": "neotest-haskell",
+  "kdheepak/cmp-latex-symbols": "cmp-latex-symbols",
+  "V13Axel/neotest-pest": "neotest-pest",
+  "olimorris/neotest-phpunit": "neotest-phpunit",
+  "nvim-neotest/neotest-python": "neotest-python",
+  "shunsambongi/neotest-testthat": "neotest-testthat",
+  "olimorris/neotest-rspec": "neotest-rspec",
+  "lawrence-laz/neotest-zig": "neotest-zig"
 }
