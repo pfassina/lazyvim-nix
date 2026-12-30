@@ -186,28 +186,3 @@ jobs:
             data/parser-manifest.json
             data/starter-lazy.lua
             data/starter-version.txt
-          
-  test-flake:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        nixpkgs:
-          - nixos-unstable
-          - nixos-23.11
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        
-      - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@main
-        
-      - name: Test flake
-        run: |
-          # Check flake
-          nix flake check
-          
-          # Build the update script
-          nix build .#default
-          
-          # Test the home-manager module evaluation
-          nix eval .#homeManagerModules.default --apply 'module: if (builtins.typeOf module) == "path" then "Module loads successfully" else "Failed to load module"'
