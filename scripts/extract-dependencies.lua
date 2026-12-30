@@ -547,6 +547,7 @@ local function resolve_package_name(dep_name)
 
         -- Debug adapters
         codelldb = "vscode-extensions.vadimcn.vscode-lldb",
+        ["js-debug-adapter"] = "vscode-js-debug",
 
         -- .NET tools
         fsautocomplete = "fsautocomplete",

@@ -656,7 +656,8 @@
     ],
     "lang.typescript": [
       {
-        "name": "js-debug-adapter"
+        "name": "js-debug-adapter",
+        "nixpkg": "vscode-js-debug"
       }
     ],
     "lang.typescript.biome": [

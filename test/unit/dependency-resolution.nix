@@ -166,4 +166,32 @@ in {
       extras.lang.nix.installDependencies = true;
     } [ "lang.nix" ])))
     [ "nil" "nixfmt" "statix" ];
+
+  # Generated data: lang.typescript installs vscode-js-debug for its DAP adapter
+  test-real-data-lang-typescript-js-debug = testLib.testEval
+    "real-data-lang-typescript-js-debug"
+    (namesOf (realSystemPackages {
+      enable = true;
+      installCoreDependencies = false;
+      extras.lang.typescript.installDependencies = true;
+    } [ "lang.typescript" ]))
+    [ "vscode-js-debug" ];
+
+  # LazyVim runs the adapter as `js-debug-adapter` (its Mason name); the
+  # installed package must provide it next to its own `js-debug`
+  test-js-debug-adapter-alias =
+    let
+      jsDebug = lib.head (realSystemPackages {
+        enable = true;
+        installCoreDependencies = false;
+        extras.lang.typescript.installDependencies = true;
+      } [ "lang.typescript" ]);
+    in
+    pkgs.runCommand "test-js-debug-adapter-alias" { } ''
+      test -x ${jsDebug}/bin/js-debug
+      test -x ${jsDebug}/bin/js-debug-adapter
+      test "$(readlink -f ${jsDebug}/bin/js-debug-adapter)" = "$(readlink -f ${jsDebug}/bin/js-debug)"
+      echo "✓ js-debug-adapter-alias PASSED"
+      touch $out
+    '';
 }
