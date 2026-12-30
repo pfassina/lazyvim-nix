@@ -1,13 +1,32 @@
 # System dependencies management for LazyVim Nix module
 { lib, pkgs, dependencies, ignoreBuildNotifications ? false }:
 
+let
+  # Executables LazyVim calls by their Mason name, which the nixpkgs package
+  # ships under another name: nixpkg -> { <name LazyVim runs> = <bin in pkg>; }
+  binAliases = {
+    vscode-js-debug = { js-debug-adapter = "js-debug"; };
+  };
+
+  # Add the aliased executables next to the package's own
+  withBinAliases = pkgName: pkg:
+    if pkg != null && binAliases ? ${pkgName} then
+      pkgs.symlinkJoin {
+        inherit (pkg) name;
+        paths = [ pkg ];
+        postBuild = lib.concatStrings (lib.mapAttrsToList (alias: target: ''
+          ln -s ${pkg}/bin/${target} $out/bin/${alias}
+        '') binAliases.${pkgName});
+      }
+    else pkg;
+in
 {
   # Calculate system dependencies based on enabled features
   systemPackages = cfg: enabledExtraNames:
     if cfg.enable then
       let
         # Helper function to resolve a package name to nixpkgs package
-        resolvePackage = pkgName:
+        resolvePackage = pkgName: withBinAliases pkgName (
           let
             # Split package path and resolve nested attributes
             pathParts = lib.splitString "." pkgName;
@@ -19,7 +38,7 @@
            resolved = resolveNested pkgs pathParts; in
             if resolved != null then resolved
             else if ignoreBuildNotifications then null
-            else builtins.trace "Warning: Package '${pkgName}' not found in nixpkgs" null;
+            else builtins.trace "Warning: Package '${pkgName}' not found in nixpkgs" null);
 
         # Package managers that are intentionally not mapped to nixpkgs
         # (mirrors the exclusion list in scripts/extract-dependencies.lua)
