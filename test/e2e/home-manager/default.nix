@@ -89,6 +89,88 @@ let
       touch $out
     '';
 
+  # Regression check for stale vim.loader bytecode. vim.loader keys .luac files
+  # by the symlink path and validates them by (size, mtime) of the resolved
+  # target only. All store files have mtime 1, so a new generation of a Lua
+  # file with the same byte length is served from the old bytecode unless the
+  # activation step prunes the cache.
+  luacCacheCheck =
+    let
+      hm = mkHome { };
+      inherit (hm.config.programs.lazyvim) appName;
+      nvim = pkgs.neovim-unwrapped;
+
+      # Two generations of one module with identical byte length.
+      gen1 = pkgs.writeText "probe-gen1.lua" "return 'generation-1'\n";
+      gen2 = pkgs.writeText "probe-gen2.lua" "return 'generation-2'\n";
+
+      # The module's real activation script with home-manager's own `run`.
+      activate = pkgs.writeText "activate-luac.sh" ''
+        ${hm.config.lib.bash.initHomeManagerLib}
+        ${hm.config.home.activation.lazyvimClearLuacCache.data}
+      '';
+    in
+    pkgs.runCommand "lazyvim-e2e-luac-cache" { } ''
+      export HOME="$TMPDIR/home"
+      export XDG_CONFIG_HOME="$HOME/.config"
+      export XDG_DATA_HOME="$HOME/.local/share"
+      export XDG_STATE_HOME="$HOME/.local/state"
+      export XDG_CACHE_HOME="$HOME/.cache"
+      export NVIM_APPNAME="${appName}"
+      mkdir -p "$XDG_CONFIG_HOME/$NVIM_APPNAME/lua/plugins"
+
+      probe_link="$XDG_CONFIG_HOME/$NVIM_APPNAME/lua/plugins/probe.lua"
+      luac_dir="$XDG_CACHE_HOME/$NVIM_APPNAME/luac"
+
+      fail() { echo "e2e luac-cache: $*"; exit 1; }
+
+      # Headless Neovim with the loader enabled; prints the module's value.
+      probe() {
+        timeout -k 10 120 ${nvim}/bin/nvim --headless -u NONE \
+          --cmd 'lua vim.loader.enable()' \
+          +'lua io.write(require("plugins.probe") .. "\n")' +qa 2>&1
+      }
+      luac_count() { find "$luac_dir" -maxdepth 1 -type f -name '*.luac' | wc -l; }
+
+      # Preconditions of the collision: same size, same mtime.
+      [ "$(stat -c %s ${gen1})" = "$(stat -c %s ${gen2})" ] || fail "generations differ in size"
+      [ "$(stat -c %Y ${gen1})" = 1 ] && [ "$(stat -c %Y ${gen2})" = 1 ] \
+        || fail "store files do not have mtime 1"
+
+      # Prime the cache with generation 1.
+      ln -s ${gen1} "$probe_link"
+      [ "$(probe)" = generation-1 ] || fail "generation 1 did not load"
+      [ "$(luac_count)" -gt 0 ] || fail "cache was not primed"
+
+      # Switch to generation 2 without activation: the stale bytecode wins.
+      # This confirms the setup reproduces the bug.
+      ln -sfn ${gen2} "$probe_link"
+      [ "$(probe)" = generation-1 ] || fail "stale bytecode was not served (setup does not reproduce the bug)"
+
+      # Dry run must leave the cache alone.
+      touch "$luac_dir/keep.txt"
+      before=$(luac_count)
+      dry_output=$(DRY_RUN=1 bash ${activate}) || fail "dry-run activation failed"
+      [ "$(luac_count)" = "$before" ] || fail "dry run deleted cache files"
+      echo "$dry_output" | grep -q -- '-name \*.luac -delete' || fail "dry run did not print the command: $dry_output"
+
+      # Real activation drops the bytecode, keeps the directory and other files.
+      bash ${activate} || fail "activation failed"
+      [ -d "$luac_dir" ] || fail "luac directory was removed"
+      [ "$(luac_count)" = 0 ] || fail "*.luac files survived activation"
+      [ -e "$luac_dir/keep.txt" ] || fail "activation removed non-luac files"
+      [ "$(probe)" = generation-2 ] || fail "generation 2 did not load after activation"
+
+      # No cache directory yet (first switch): activation must succeed and
+      # must not create it.
+      rm -rf "$XDG_CACHE_HOME/$NVIM_APPNAME"
+      bash ${activate} || fail "activation failed without cache directory"
+      DRY_RUN=1 bash ${activate} || fail "dry run failed without cache directory"
+      [ ! -e "$luac_dir" ] || fail "activation created the cache directory"
+
+      touch $out
+    '';
+
   profiles = {
     # Out-of-the-box setup: no options besides enable.
     default = { };
@@ -148,3 +230,4 @@ let
   };
 in
 lib.mapAttrs' (name: cfg: lib.nameValuePair "e2e-${name}" (mkCheck name cfg)) profiles
+// { e2e-luac-cache = luacCacheCheck; }
